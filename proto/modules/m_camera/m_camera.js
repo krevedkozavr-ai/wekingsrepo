@@ -8,14 +8,16 @@ let uiContainer = null;
 let entity = null;
 
 let state = {
-    mode: 'freecam', // 'freecam' | 'interact'
-    view: 'tpp',     // 'tpp' | 'topdown'
+    mode: 'freecam',
+    view: 'tpp',
     mouseEnabled: true,
-    yaw: 0,          // Yaw КАМЕРЫ
-    pitch: 0,        // Pitch КАМЕРЫ
-    characterYaw: 0, // Yaw ПЕРСОНАЖА (только для Interact)
+    yaw: 0,
+    pitch: 0,
+    characterYaw: 0,
     springarm_length: 15,
-    target: { x: 0, y: 0, z: 5 }
+    target: { x: 0, y: 0, z: 5 },
+    freelook: false,
+    isMoving: false
 };
 
 export function init(worldState, eventBus, settings) {
@@ -26,32 +28,31 @@ export function init(worldState, eventBus, settings) {
     if (entity) {
         state.target = { ...entity.position };
         state.characterYaw = entity.rotation.yaw || 0;
+        state.yaw = state.characterYaw;
         console.log('Camera following entity:', entity.id);
     }
 
-    // Подписки
     eventUnsubscribers.push(eventBus.subscribe('CAMERA_MODE_CHANGE', (d) => {
         state.mode = d.mode;
-        // При входе в Interact ставим камеру ЗА спину персонажа
         if (state.mode === 'interact' && entity) {
-            state.yaw = state.characterYaw + Math.PI;
+            state.characterYaw = entity.rotation.yaw || 0;
+            state.yaw = state.characterYaw;
             state.target = { ...entity.position };
         }
     }));
     eventUnsubscribers.push(eventBus.subscribe('CAMERA_VIEW_CHANGE', (d) => {
         state.view = d.view;
         if (state.view === 'topdown') {
-            state.pitch = -Math.PI / 2 + 0.1; // Почти строго вниз
+            state.pitch = -Math.PI / 2 + 0.1;
         } else if (state.view === 'tpp') {
-            state.pitch = 0; // Горизонт
+            state.pitch = 0;
             if (state.mode === 'interact' && entity) {
-                state.yaw = state.characterYaw + Math.PI;
+                state.yaw = state.characterYaw;
             }
         }
     }));
     eventUnsubscribers.push(eventBus.subscribe('CAMERA_MOUSE_TOGGLE', (d) => { state.mouseEnabled = d.enabled; }));
 
-    // Ввод
     window.addEventListener('keydown', e => keys[e.code] = true);
     window.addEventListener('keyup', e => keys[e.code] = false);
 
@@ -91,10 +92,13 @@ function updateViewStyles(v) { document.getElementById('btn-tpp').style.backgrou
 function onMouseDown(e) {
     if (!state.mouseEnabled) return;
     if (e.button === 0) mouse.isDraggingL = true;
-    if (e.button === 2) mouse.isDraggingR = true;
+    if (e.button === 2) { mouse.isDraggingR = true; state.freelook = true; }
     mouse.lastX = e.clientX; mouse.lastY = e.clientY;
 }
-function onMouseUp(e) { if (e.button === 0) mouse.isDraggingL = false; if (e.button === 2) mouse.isDraggingR = false; }
+function onMouseUp(e) { 
+    if (e.button === 0) mouse.isDraggingL = false; 
+    if (e.button === 2) { mouse.isDraggingR = false; state.freelook = false; }
+}
 
 function onMouseMove(e) {
     if (!state.mouseEnabled || !camera) return;
@@ -102,7 +106,6 @@ function onMouseMove(e) {
     mouse.lastX = e.clientX; mouse.lastY = e.clientY;
     const sensitivity = 0.005;
 
-    // ЛКМ-драг: ТОЛЬКО для FreeCam (свайп камеры)
     if (mouse.isDraggingL && state.mode === 'freecam') {
         const right = new THREE.Vector3(); const up = new THREE.Vector3(); const forward = new THREE.Vector3();
         camera.matrixWorld.extractBasis(right, up, forward);
@@ -112,7 +115,6 @@ function onMouseMove(e) {
         state.target.y += right.y * dx * scale - up.y * dy * scale;
     }
 
-    // ПКМ-драг: Вращение камеры (и в FreeCam, и в Interact)
     if (mouse.isDraggingR && state.view === 'tpp') {
         state.yaw -= dx * sensitivity;
         state.pitch -= dy * sensitivity;
@@ -138,17 +140,28 @@ export function update(deltaTime) {
         if (state.view === 'tpp') {
             if (keys['KeyQ']) state.yaw += rotSpeed;
             if (keys['KeyE']) state.yaw -= rotSpeed;
+            
+            const forwardX = Math.sin(state.yaw);
+            const forwardY = Math.cos(state.yaw);
+            const rightX = Math.cos(state.yaw);
+            const rightY = -Math.sin(state.yaw);
+
             let dx = 0, dy = 0;
-            if (keys['KeyW']) dy += 1; if (keys['KeyS']) dy -= 1;
-            if (keys['KeyA']) dx -= 1; if (keys['KeyD']) dx += 1;
-            state.target.x += dx * speed; state.target.y += dy * speed;
+            if (keys['KeyW']) { dx += forwardX; dy += forwardY; }
+            if (keys['KeyS']) { dx -= forwardX; dy -= forwardY; }
+            if (keys['KeyA']) { dx -= rightX; dy -= rightY; }
+            if (keys['KeyD']) { dx += rightX; dy += rightY; }
+
+            state.target.x += dx * speed;
+            state.target.y += dy * speed;
+            
             if (keys['ControlLeft'] || keys['ControlRight']) state.target.z -= speed;
             if (keys['Space']) state.target.z += speed;
 
             const dist = state.springarm_length;
             camera.position.set(
-                state.target.x + Math.cos(state.yaw) * Math.cos(state.pitch) * dist,
-                state.target.y + Math.sin(state.yaw) * Math.cos(state.pitch) * dist,
+                state.target.x - Math.sin(state.yaw) * Math.cos(state.pitch) * dist,
+                state.target.y - Math.cos(state.yaw) * Math.cos(state.pitch) * dist,
                 state.target.z + Math.sin(state.pitch) * dist
             );
             camera.lookAt(state.target.x, state.target.y, state.target.z);
@@ -166,21 +179,28 @@ export function update(deltaTime) {
 
     // --- INTERACT ---
     else if (state.mode === 'interact' && entity) {
-        // Синхронизируем target с позицией персонажа
         state.target = { ...entity.position };
 
-        if (state.view === 'tpp') {
-            // Q/E вращают ПЕРСОНАЖА (вокруг Z)
-            if (keys['KeyQ']) state.characterYaw += rotSpeed;
-            if (keys['KeyE']) state.characterYaw -= rotSpeed;
+        // Q/E — ручной поворот (работает в TPP и TopDown)
+        if (keys['KeyQ']) {
+            state.characterYaw -= rotSpeed;
             entity.rotation.yaw = state.characterYaw;
             entity.pivot.rotation.z = state.characterYaw;
+            state.yaw = state.characterYaw;
+        }
+        if (keys['KeyE']) {
+            state.characterYaw += rotSpeed;
+            entity.rotation.yaw = state.characterYaw;
+            entity.pivot.rotation.z = state.characterYaw;
+            state.yaw = state.characterYaw;
+        }
 
-            // WASD двигают персонажа относительно ЕГО yaw
-            const forwardX = Math.cos(state.characterYaw);
-            const forwardY = Math.sin(state.characterYaw);
-            const rightX = -Math.sin(state.characterYaw);
-            const rightY = Math.cos(state.characterYaw);
+        if (state.view === 'tpp') {
+            // WASD относительно КАМЕРЫ
+            const forwardX = Math.sin(state.yaw);
+            const forwardY = Math.cos(state.yaw);
+            const rightX = Math.cos(state.yaw);
+            const rightY = -Math.sin(state.yaw);
 
             let dx = 0, dy = 0;
             if (keys['KeyW']) { dx += forwardX; dy += forwardY; }
@@ -188,31 +208,40 @@ export function update(deltaTime) {
             if (keys['KeyA']) { dx -= rightX; dy -= rightY; }
             if (keys['KeyD']) { dx += rightX; dy += rightY; }
 
-            if (dx !== 0 || dy !== 0) {
+            state.isMoving = (dx !== 0 || dy !== 0);
+
+            if (state.isMoving) {
                 entity.position.x += dx * speed;
                 entity.position.y += dy * speed;
                 entity.pivot.position.set(entity.position.x, entity.position.y, entity.position.z);
+                
+                // Капсула поворачивается в сторону движения
+                state.characterYaw = Math.atan2(dx, dy);
+                entity.rotation.yaw = state.characterYaw;
+                entity.pivot.rotation.z = state.characterYaw;
             }
 
-            // Камера вращается только ПКМ-драгом (уже обработано в onMouseMove)
+
             const dist = state.springarm_length;
             camera.position.set(
-                state.target.x + Math.cos(state.yaw) * Math.cos(state.pitch) * dist,
-                state.target.y + Math.sin(state.yaw) * Math.cos(state.pitch) * dist,
+                state.target.x - Math.sin(state.yaw) * Math.cos(state.pitch) * dist,
+                state.target.y - Math.cos(state.yaw) * Math.cos(state.pitch) * dist,
                 state.target.z + Math.sin(state.pitch) * dist
             );
             camera.lookAt(state.target.x, state.target.y, state.target.z);
         } 
         else if (state.view === 'topdown') {
-            // В TopDown WASD двигает персонажа по осям мира
             let dx = 0, dy = 0;
             if (keys['KeyW']) dy += 1; if (keys['KeyS']) dy -= 1;
             if (keys['KeyA']) dx -= 1; if (keys['KeyD']) dx += 1;
             
-            if (dx !== 0 || dy !== 0) {
+            state.isMoving = (dx !== 0 || dy !== 0);
+            
+            if (state.isMoving) {
                 entity.position.x += dx * speed;
                 entity.position.y += dy * speed;
                 entity.pivot.position.set(entity.position.x, entity.position.y, entity.position.z);
+
             }
 
             camera.position.set(state.target.x, state.target.y, state.springarm_length);
