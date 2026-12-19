@@ -1,7 +1,13 @@
+# Git-утилиты (чтобы не светить email)
+git_*.bat
+
+# Obsidian
 .obsidian/workspace.json
 .obsidian/workspace.json.bak
 .obsidian/cache
 .trash/
+
+# Системное
 node_modules/
 Thumbs.db
 .DS_Store
@@ -10,6 +16,3 @@ desktop.ini
 *.bak
 *.tmp
 ~$*
-git_commit.bat
-git_quick_commit.bat
-git_setup.bat

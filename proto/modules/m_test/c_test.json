@@ -1,0 +1,12 @@
+{
+  "id": "m_test",
+  "name": "Тестовый модуль",
+  "entry": "m_test.js",
+  "active_by_default": false,
+  "children_folders": ["m_test_point"],
+  "settings": {
+    "tick_rate": 1.0,
+    "debug_mode": true,
+    "message": "Привет из v0.0.2!"
+  }
+}

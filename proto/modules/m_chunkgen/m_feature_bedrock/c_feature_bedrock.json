@@ -1,0 +1,11 @@
+{
+  "id": "m_feature_bedrock",
+  "name": "Фича: Слой бедрока",
+  "entry": "m_feature_bedrock.js",
+  "active_by_default": false,
+  "children_folders": [],
+  "settings": {
+    "layer_height": 1,
+    "block_id": 1
+  }
+}

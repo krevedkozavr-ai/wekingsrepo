@@ -1,0 +1,13 @@
+{
+  "id": "m_test_point",
+  "name": "Точка-маркер",
+  "entry": "m_test_point.js",
+  "active_by_default": false,
+  "children_folders": [],
+  "settings": {
+    "point_x": 0,
+    "point_y": 0,
+    "point_z": 5,
+    "point_visible": false
+  }
+}

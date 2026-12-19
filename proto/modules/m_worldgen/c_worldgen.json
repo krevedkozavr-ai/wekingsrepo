@@ -1,0 +1,10 @@
+{
+  "id": "m_worldgen",
+  "name": "Менеджер мира",
+  "entry": "m_worldgen.js",
+  "active_by_default": false,
+  "children_folders": [],
+  "settings": {
+    "test_chunks_range": 2
+  }
+}

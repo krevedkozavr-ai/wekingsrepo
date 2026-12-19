@@ -1,0 +1,250 @@
+import * as THREE from 'three';
+
+let camera = null;
+let eventUnsubscribers = [];
+let keys = {};
+let mouse = { isDraggingL: false, isDraggingR: false, lastX: 0, lastY: 0 };
+let uiContainer = null;
+
+let state = {
+    mode: 'freecam',
+    view: 'tpp',
+    mouseEnabled: true,
+    yaw: 0,
+    pitch: 0,
+    pos: { x: 20, y: 20, z: 20 },
+    target: { x: 0, y: 0, z: 5 }
+};
+
+export function init(worldState, eventBus, settings) {
+    camera = worldState.get('renderer.camera');
+    
+    if (!camera) {
+        console.error('Camera not found! Make sure m_renderer is activated first.');
+        return;
+    }
+    
+    console.log('Camera initialized. Target:', state.target);
+
+    eventUnsubscribers.push(eventBus.subscribe('CAMERA_MODE_CHANGE', (d) => { state.mode = d.mode; }));
+    eventUnsubscribers.push(eventBus.subscribe('CAMERA_VIEW_CHANGE', (d) => {
+        state.view = d.view;
+        if (state.view === 'topdown') {
+            state.yaw = 0;
+            state.pitch = 0;
+        }
+    }));
+    eventUnsubscribers.push(eventBus.subscribe('CAMERA_MOUSE_TOGGLE', (d) => { state.mouseEnabled = d.enabled; }));
+
+    window.addEventListener('keydown', e => keys[e.code] = true);
+    window.addEventListener('keyup', e => keys[e.code] = false);
+
+    const canvas = document.getElementById('canvas-container');
+    canvas.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('mouseup', onMouseUp);
+    window.addEventListener('mousemove', onMouseMove);
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    canvas.addEventListener('contextmenu', (e) => {
+        if (state.mouseEnabled) e.preventDefault();
+    });
+
+    createUI(eventBus);
+}
+
+function createUI(eventBus) {
+    uiContainer = document.createElement('div');
+    uiContainer.style.cssText = `
+        position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+        z-index: 1000; display: flex; gap: 10px; background: rgba(0,0,0,0.7);
+        padding: 10px; border-radius: 8px; color: white; font-family: sans-serif;
+    `;
+
+    uiContainer.innerHTML = `
+        <button id="btn-freecam" style="padding: 5px 15px; background: #4CAF50; border: none; color: white; cursor: pointer;">FreeCam</button>
+        <button id="btn-interact" style="padding: 5px 15px; background: #555; border: none; color: white; cursor: pointer;">Interact</button>
+        <div style="border-left: 1px solid #777; margin: 0 10px;"></div>
+        <button id="btn-tpp" style="padding: 5px 15px; background: #2196F3; border: none; color: white; cursor: pointer;">TPP</button>
+        <button id="btn-topdown" style="padding: 5px 15px; background: #555; border: none; color: white; cursor: pointer;">TopDown</button>
+        <label style="display: flex; align-items: center; gap: 5px; margin-left: 10px; cursor: pointer;">
+            <input type="checkbox" id="chk-mouse" checked> Mouse
+        </label>
+    `;
+    document.body.appendChild(uiContainer);
+
+    document.getElementById('btn-freecam').onclick = () => {
+        eventBus.publish('CAMERA_MODE_CHANGE', { mode: 'freecam' });
+        updateButtonStyles('freecam');
+    };
+    document.getElementById('btn-interact').onclick = () => {
+        eventBus.publish('CAMERA_MODE_CHANGE', { mode: 'interact' });
+        updateButtonStyles('interact');
+    };
+    document.getElementById('btn-tpp').onclick = () => {
+        eventBus.publish('CAMERA_VIEW_CHANGE', { view: 'tpp' });
+        updateViewStyles('tpp');
+    };
+    document.getElementById('btn-topdown').onclick = () => {
+        eventBus.publish('CAMERA_VIEW_CHANGE', { view: 'topdown' });
+        updateViewStyles('topdown');
+    };
+    document.getElementById('chk-mouse').onchange = (e) => {
+        eventBus.publish('CAMERA_MOUSE_TOGGLE', { enabled: e.target.checked });
+    };
+}
+
+function updateButtonStyles(activeMode) {
+    document.getElementById('btn-freecam').style.background = activeMode === 'freecam' ? '#4CAF50' : '#555';
+    document.getElementById('btn-interact').style.background = activeMode === 'interact' ? '#4CAF50' : '#555';
+}
+
+function updateViewStyles(activeView) {
+    document.getElementById('btn-tpp').style.background = activeView === 'tpp' ? '#2196F3' : '#555';
+    document.getElementById('btn-topdown').style.background = activeView === 'topdown' ? '#2196F3' : '#555';
+}
+
+function onMouseDown(e) {
+    if (!state.mouseEnabled) return;
+    if (e.button === 0) mouse.isDraggingL = true;
+    if (e.button === 2) mouse.isDraggingR = true;
+    mouse.lastX = e.clientX;
+    mouse.lastY = e.clientY;
+}
+
+function onMouseUp(e) {
+    if (e.button === 0) mouse.isDraggingL = false;
+    if (e.button === 2) mouse.isDraggingR = false;
+}
+
+function onMouseMove(e) {
+    if (!state.mouseEnabled || !camera) return;
+
+    const dx = e.clientX - mouse.lastX;
+    const dy = e.clientY - mouse.lastY;
+    mouse.lastX = e.clientX;
+    mouse.lastY = e.clientY;
+
+    const sensitivity = 0.005;
+
+    if (mouse.isDraggingL) {
+        const right = new THREE.Vector3();
+        const up = new THREE.Vector3();
+        const forward = new THREE.Vector3();
+        camera.matrixWorld.extractBasis(right, up, forward);
+
+        right.z = 0;
+        right.normalize();
+        up.z = 0;
+        up.normalize();
+
+        const distance = camera.position.distanceTo(
+            new THREE.Vector3(state.target.x, state.target.y, state.target.z)
+        );
+        const scale = distance * sensitivity;
+
+        state.target.x += right.x * dx * scale - up.x * dy * scale;
+        state.target.y += right.y * dx * scale - up.y * dy * scale;
+    }
+
+    if (mouse.isDraggingR && state.view === 'tpp') {
+        state.yaw -= dx * sensitivity;
+        state.pitch -= dy * sensitivity;
+        state.pitch = Math.max(-Math.PI / 2 + 0.1, Math.min(Math.PI / 2 - 0.1, state.pitch));
+    }
+}
+
+function onWheel(e) {
+    if (!state.mouseEnabled || !camera) return;
+    e.preventDefault();
+    const delta = e.deltaY > 0 ? -1 : 1;
+
+    if (state.view === 'topdown') {
+        state.pos.z = Math.max(5, state.pos.z - delta * 2);
+    } else if (state.view === 'tpp') {
+        const currentDist = camera.position.distanceTo(
+            new THREE.Vector3(state.target.x, state.target.y, state.target.z)
+        );
+        const newDist = Math.max(5, Math.min(50, currentDist - delta * 2));
+
+        const dir = new THREE.Vector3(
+            state.target.x - camera.position.x,
+            state.target.y - camera.position.y,
+            state.target.z - camera.position.z
+        ).normalize();
+
+        camera.position.set(
+            state.target.x - dir.x * newDist,
+            state.target.y - dir.y * newDist,
+            state.target.z - dir.z * newDist
+        );
+    }
+}
+
+export function update(deltaTime) {
+    if (!camera) return;
+
+    const speed = 10 * deltaTime;
+    const rotSpeed = 1.5 * deltaTime;
+
+    if (state.view === 'tpp') {
+        // Q/E — yaw (поворот вокруг вертикали)
+        if (keys['KeyQ']) state.yaw += rotSpeed;
+        if (keys['KeyE']) state.yaw -= rotSpeed;
+
+        // WASD — движение относительно yaw
+        // W = вперёд (по направлению взгляда), S = назад
+        // A = влево, D = вправо
+        const forwardX = Math.cos(state.yaw);
+        const forwardY = Math.sin(state.yaw);
+        const rightX = -Math.sin(state.yaw);
+        const rightY = Math.cos(state.yaw);
+
+        let dx = 0, dy = 0;
+        if (keys['KeyW']) { dx += forwardX; dy += forwardY; }
+        if (keys['KeyS']) { dx -= forwardX; dy -= forwardY; }
+        if (keys['KeyA']) { dx -= rightX; dy -= rightY; }
+        if (keys['KeyD']) { dx += rightX; dy += rightY; }
+
+        state.target.x += dx * speed;
+        state.target.y += dy * speed;
+
+        // Ctrl/Space — высота (Z)
+        if (keys['ControlLeft'] || keys['ControlRight']) state.target.z -= speed;
+        if (keys['Space']) state.target.z += speed;
+
+        // Камера следует за target с оффсетом
+        const dist = camera.position.distanceTo(
+            new THREE.Vector3(state.target.x, state.target.y, state.target.z)
+        ) || 15;
+
+        const camX = state.target.x + Math.cos(state.yaw) * Math.cos(state.pitch) * dist;
+        const camY = state.target.y + Math.sin(state.yaw) * Math.cos(state.pitch) * dist;
+        const camZ = state.target.z + Math.sin(state.pitch) * dist;
+
+        camera.position.set(camX, camY, camZ);
+        camera.lookAt(state.target.x, state.target.y, state.target.z);
+    }
+    else if (state.view === 'topdown') {
+        // WASD — строго по осям мира
+        // W = север (Y+), S = юг (Y-), A = запад (X-), D = восток (X+)
+        if (keys['KeyW']) state.target.y += speed;
+        if (keys['KeyS']) state.target.y -= speed;
+        if (keys['KeyA']) state.target.x -= speed;
+        if (keys['KeyD']) state.target.x += speed;
+
+        if (keys['ControlLeft'] || keys['ControlRight']) state.pos.z -= speed;
+        if (keys['Space']) state.pos.z += speed;
+
+        // Камера смотрит строго вниз, юг (Y-) внизу экрана
+        camera.position.set(state.target.x, state.target.y, state.pos.z);
+        camera.lookAt(state.target.x, state.target.y - 1, 0);
+        camera.rotation.z = 0;
+    }
+}
+
+export function destroy() {
+    console.log('Camera destroyed');
+    eventUnsubscribers.forEach(u => u());
+    window.removeEventListener('keydown', e => keys[e.code] = false);
+    window.removeEventListener('keyup', e => keys[e.code] = false);
+    if (uiContainer) uiContainer.remove();
+}

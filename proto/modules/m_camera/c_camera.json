@@ -1,0 +1,14 @@
+{
+  "id": "m_camera",
+  "name": "Управление камерой",
+  "entry": "m_camera.js",
+  "active_by_default": false,
+  "children_folders": [],
+  "settings": {
+    "move_speed": 10,
+    "rot_speed": 1.5,
+    "mouse_sensitivity": 0.005,
+    "tpp_distance": 15,
+    "topdown_height": 30
+  }
+}
