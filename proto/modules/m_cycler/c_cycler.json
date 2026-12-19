@@ -1,0 +1,8 @@
+{
+  "id": "m_cycler",
+  "name": "Циклер (Время/Погода)",
+  "entry": "m_cycler.js",
+  "active_by_default": false,
+  "children_folders": ["m_daynight"],
+  "settings": {}
+}

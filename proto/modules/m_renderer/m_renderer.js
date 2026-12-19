@@ -32,13 +32,6 @@ export function init(worldState, eventBus, settings) {
     const axesHelper = new THREE.AxesHelper(5);
     scene.add(axesHelper);
 
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
-    scene.add(ambientLight);
-
-    const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
-    dirLight.position.set(50, 50, 100);
-    scene.add(dirLight);
-
     // ВАЖНО: Сохраняем в worldState ДО возврата из init
     worldState.set('renderer.scene', scene);
     worldState.set('renderer.camera', camera);

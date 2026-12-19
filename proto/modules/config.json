@@ -1,6 +1,6 @@
 {
   "id": "root_modules",
   "name": "Все модули",
-  "children_folders": ["m_test", "m_chunkgen", "m_worldgen", "m_renderer", "m_camera"],
+  "children_folders": ["m_test", "m_chunkgen", "m_worldgen", "m_renderer", "m_camera", "m_cycler", "m_player"],
   "settings": {}
 }

@@ -1,0 +1,14 @@
+{
+  "id": "m_daynight",
+  "name": "Солнце и тени",
+  "entry": "m_daynight.js",
+  "active_by_default": false,
+  "children_folders": [],
+  "settings": {
+    "ambient_intensity": 0.6,
+    "sun_intensity": 0.8,
+    "sun_x": 50,
+    "sun_y": 50,
+    "sun_z": 100
+  }
+}

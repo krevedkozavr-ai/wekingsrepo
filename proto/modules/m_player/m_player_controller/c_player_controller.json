@@ -1,0 +1,11 @@
+{
+  "id": "m_player_controller",
+  "name": "Контроллер игрока",
+  "entry": "m_player_controller.js",
+  "active_by_default": false,
+  "children_folders": [],
+  "settings": {
+    "move_speed": 5,
+    "entity_id": "player1"
+  }
+}
