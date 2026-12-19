@@ -1,0 +1,15 @@
+.obsidian/workspace.json
+.obsidian/workspace.json.bak
+.obsidian/cache
+.trash/
+node_modules/
+Thumbs.db
+.DS_Store
+desktop.ini
+*.log
+*.bak
+*.tmp
+~$*
+git_cobbit.bat
+git_quick_commit.bat
+git_setup.bat
