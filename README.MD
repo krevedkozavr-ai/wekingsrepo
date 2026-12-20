@@ -10,5 +10,4 @@
 ```bash
 cd proto
 pyserv.bat
-
-Открыть http://localhost:8000
+start http://localhost:8000
