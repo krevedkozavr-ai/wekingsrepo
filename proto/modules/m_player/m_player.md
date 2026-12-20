@@ -38,3 +38,6 @@ depends_on: [m_renderer, m_worldgen]
 ## Код
 - `proto/modules/m_player/m_player.js`
 - `proto/modules/m_player/c_player.json`
+
+## 📜 История изменений (Changelog)
+- **v0.0.2:** Исправлено сохранение сущности в `worldState`. Теперь сущность добавляется и как свойство (`entities.player1`), и в коллекцию `Map` (`entities.set()`), что позволяет другим модулям (камера, контроллер) надежно итерировать сущности независимо от порядка загрузки.
