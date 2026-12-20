@@ -2,7 +2,7 @@
   "id": "m_worldgen",
   "name": "Менеджер мира",
   "entry": "m_worldgen.js",
-  "active_by_default": false,
+  "active_by_default": true,
   "children_folders": [],
   "settings": {
     "test_chunks_range": 2

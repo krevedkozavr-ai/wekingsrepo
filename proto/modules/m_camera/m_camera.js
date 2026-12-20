@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 
 let camera = null;
+let eventBusRef = null;
 let eventUnsubscribers = [];
 let keys = {};
 let mouse = { isDraggingL: false, isDraggingR: false, lastX: 0, lastY: 0 };
 let uiContainer = null;
-let entity = null;
+let targetEntity = null;
 
 let state = {
     mode: 'freecam',
@@ -23,35 +24,63 @@ let state = {
 export function init(worldState, eventBus, settings) {
     camera = worldState.get('renderer.camera');
     if (!camera) { console.error('Camera not found!'); return; }
+    
+    eventBusRef = eventBus;
 
-    entity = worldState.get('entities.player1');
-    if (entity) {
-        state.target = { ...entity.position };
-        state.characterYaw = entity.rotation.yaw || 0;
-        state.yaw = state.characterYaw;
-        console.log('Camera following entity:', entity.id);
+    // ЗАЩИТА: Проверяем, не создана ли сущность УЖЕ (из-за порядка загрузки модулей)
+    const entities = worldState.get('entities');
+    if (entities instanceof Map && entities.size > 0) {
+        for (const ent of entities.values()) {
+            if (ent && ent.type === 'player') {
+                targetEntity = ent;
+                state.target = { ...targetEntity.position };
+                state.characterYaw = targetEntity.rotation.yaw || 0;
+                state.yaw = state.characterYaw;
+                console.log('✅ Camera found existing player entity:', targetEntity.id);
+                break;
+            }
+        }
     }
+
+    if (!targetEntity) {
+        console.warn('⚠️ Player entity not found yet, waiting for ENTITY_CREATED event');
+    }
+
+    // Динамическая подписка на будущие создания
+    eventUnsubscribers.push(eventBus.subscribe('ENTITY_CREATED', (data) => {
+        if (data.entity && data.entity.type === 'player') {
+            targetEntity = data.entity;
+            state.target = { ...targetEntity.position };
+            state.characterYaw = targetEntity.rotation.yaw || 0;
+            state.yaw = state.characterYaw;
+            console.log('✅ Camera now following entity:', targetEntity.id);
+        }
+    }));
 
     eventUnsubscribers.push(eventBus.subscribe('CAMERA_MODE_CHANGE', (d) => {
         state.mode = d.mode;
-        if (state.mode === 'interact' && entity) {
-            state.characterYaw = entity.rotation.yaw || 0;
+        if (state.mode === 'interact' && targetEntity) {
+            state.characterYaw = targetEntity.rotation.yaw || 0;
             state.yaw = state.characterYaw;
-            state.target = { ...entity.position };
+            state.target = { ...targetEntity.position };
         }
     }));
+    
     eventUnsubscribers.push(eventBus.subscribe('CAMERA_VIEW_CHANGE', (d) => {
         state.view = d.view;
         if (state.view === 'topdown') {
             state.pitch = -Math.PI / 2 + 0.1;
         } else if (state.view === 'tpp') {
             state.pitch = 0;
-            if (state.mode === 'interact' && entity) {
+            if (state.mode === 'interact' && targetEntity) {
                 state.yaw = state.characterYaw;
             }
         }
     }));
-    eventUnsubscribers.push(eventBus.subscribe('CAMERA_MOUSE_TOGGLE', (d) => { state.mouseEnabled = d.enabled; }));
+    
+    eventUnsubscribers.push(eventBus.subscribe('CAMERA_MOUSE_TOGGLE', (d) => { 
+        state.mouseEnabled = d.enabled; 
+    }));
 
     window.addEventListener('keydown', e => keys[e.code] = true);
     window.addEventListener('keyup', e => keys[e.code] = false);
@@ -86,8 +115,15 @@ function createUI(eventBus) {
     document.getElementById('chk-mouse').onchange = (e) => { eventBus.publish('CAMERA_MOUSE_TOGGLE', { enabled: e.target.checked }); };
 }
 
-function updateButtonStyles(m) { document.getElementById('btn-freecam').style.background = m === 'freecam' ? '#4CAF50' : '#555'; document.getElementById('btn-interact').style.background = m === 'interact' ? '#4CAF50' : '#555'; }
-function updateViewStyles(v) { document.getElementById('btn-tpp').style.background = v === 'tpp' ? '#2196F3' : '#555'; document.getElementById('btn-topdown').style.background = v === 'topdown' ? '#2196F3' : '#555'; }
+function updateButtonStyles(m) { 
+    document.getElementById('btn-freecam').style.background = m === 'freecam' ? '#4CAF50' : '#555'; 
+    document.getElementById('btn-interact').style.background = m === 'interact' ? '#4CAF50' : '#555'; 
+}
+
+function updateViewStyles(v) { 
+    document.getElementById('btn-tpp').style.background = v === 'tpp' ? '#2196F3' : '#555'; 
+    document.getElementById('btn-topdown').style.background = v === 'topdown' ? '#2196F3' : '#555'; 
+}
 
 function onMouseDown(e) {
     if (!state.mouseEnabled) return;
@@ -95,6 +131,7 @@ function onMouseDown(e) {
     if (e.button === 2) { mouse.isDraggingR = true; state.freelook = true; }
     mouse.lastX = e.clientX; mouse.lastY = e.clientY;
 }
+
 function onMouseUp(e) { 
     if (e.button === 0) mouse.isDraggingL = false; 
     if (e.button === 2) { mouse.isDraggingR = false; state.freelook = false; }
@@ -102,14 +139,19 @@ function onMouseUp(e) {
 
 function onMouseMove(e) {
     if (!state.mouseEnabled || !camera) return;
-    const dx = e.clientX - mouse.lastX; const dy = e.clientY - mouse.lastY;
-    mouse.lastX = e.clientX; mouse.lastY = e.clientY;
+    const dx = e.clientX - mouse.lastX; 
+    const dy = e.clientY - mouse.lastY;
+    mouse.lastX = e.clientX; 
+    mouse.lastY = e.clientY;
     const sensitivity = 0.005;
 
     if (mouse.isDraggingL && state.mode === 'freecam') {
-        const right = new THREE.Vector3(); const up = new THREE.Vector3(); const forward = new THREE.Vector3();
+        const right = new THREE.Vector3(); 
+        const up = new THREE.Vector3(); 
+        const forward = new THREE.Vector3();
         camera.matrixWorld.extractBasis(right, up, forward);
-        right.z = 0; right.normalize(); up.z = 0; up.normalize();
+        right.z = 0; right.normalize(); 
+        up.z = 0; up.normalize();
         const scale = state.springarm_length * sensitivity;
         state.target.x += right.x * dx * scale - up.x * dy * scale;
         state.target.y += right.y * dx * scale - up.y * dy * scale;
@@ -138,8 +180,8 @@ export function update(deltaTime) {
     // --- FREECAM ---
     if (state.mode === 'freecam') {
         if (state.view === 'tpp') {
-            if (keys['KeyQ']) state.yaw += rotSpeed;
-            if (keys['KeyE']) state.yaw -= rotSpeed;
+            if (keys['KeyQ']) state.yaw -= rotSpeed;
+            if (keys['KeyE']) state.yaw += rotSpeed;
             
             const forwardX = Math.sin(state.yaw);
             const forwardY = Math.cos(state.yaw);
@@ -167,8 +209,10 @@ export function update(deltaTime) {
             camera.lookAt(state.target.x, state.target.y, state.target.z);
         } 
         else if (state.view === 'topdown') {
-            if (keys['KeyW']) state.target.y += speed; if (keys['KeyS']) state.target.y -= speed;
-            if (keys['KeyA']) state.target.x -= speed; if (keys['KeyD']) state.target.x += speed;
+            if (keys['KeyW']) state.target.y += speed; 
+            if (keys['KeyS']) state.target.y -= speed;
+            if (keys['KeyA']) state.target.x -= speed; 
+            if (keys['KeyD']) state.target.x += speed;
             if (keys['ControlLeft'] || keys['ControlRight']) state.springarm_length -= speed;
             if (keys['Space']) state.springarm_length += speed;
             camera.position.set(state.target.x, state.target.y, state.springarm_length);
@@ -176,27 +220,41 @@ export function update(deltaTime) {
             camera.rotation.z = 0;
         }
     }
-
     // --- INTERACT ---
-    else if (state.mode === 'interact' && entity) {
-        state.target = { ...entity.position };
+    else if (state.mode === 'interact') {
+        if (!targetEntity) {
+            console.warn('⚠️ Camera in interact mode but targetEntity is null!');
+            return;
+        }
 
-        // Q/E — ручной поворот (работает в TPP и TopDown)
-        if (keys['KeyQ']) {
-            state.characterYaw -= rotSpeed;
-            entity.rotation.yaw = state.characterYaw;
-            entity.pivot.rotation.z = state.characterYaw;
-            state.yaw = state.characterYaw;
-        }
-        if (keys['KeyE']) {
-            state.characterYaw += rotSpeed;
-            entity.rotation.yaw = state.characterYaw;
-            entity.pivot.rotation.z = state.characterYaw;
-            state.yaw = state.characterYaw;
-        }
+        state.target = { ...targetEntity.position };
+
+        let inputDx = 0;
+        let inputDy = 0;
+        let targetYaw = state.characterYaw;
+        let hasRotationInput = false;
+
+		// Q/E — ручной поворот (работает в TPP и TopDown)
+		// В TPP: капсула вращается как обычно, камера — в противоположную сторону (следует за затылком)
+		// В TopDown: вращается только капсула (камера всегда сверху)
+		if (keys['KeyQ']) {
+			state.characterYaw += rotSpeed;  // капсула против часовой
+			targetYaw = state.characterYaw;
+			hasRotationInput = true;
+			if (state.view === 'tpp') {
+				state.yaw -= rotSpeed;  // камера: инвертировано (по часовой)
+			}
+		}
+		if (keys['KeyE']) {
+			state.characterYaw -= rotSpeed;  // капсула по часовой
+			targetYaw = state.characterYaw;
+			hasRotationInput = true;
+			if (state.view === 'tpp') {
+				state.yaw += rotSpeed;  // камера: инвертировано (против часовой)
+			}
+		}
 
         if (state.view === 'tpp') {
-            // WASD относительно КАМЕРЫ
             const forwardX = Math.sin(state.yaw);
             const forwardY = Math.cos(state.yaw);
             const rightX = Math.cos(state.yaw);
@@ -211,16 +269,19 @@ export function update(deltaTime) {
             state.isMoving = (dx !== 0 || dy !== 0);
 
             if (state.isMoving) {
-                entity.position.x += dx * speed;
-                entity.position.y += dy * speed;
-                entity.pivot.position.set(entity.position.x, entity.position.y, entity.position.z);
+                const len = Math.sqrt(dx * dx + dy * dy);
+                inputDx = dx / len;
+                inputDy = dy / len;
+                targetYaw = Math.atan2(inputDx, inputDy);
+                state.characterYaw = targetYaw;
                 
-                // Капсула поворачивается в сторону движения
-                state.characterYaw = Math.atan2(dx, dy);
-                entity.rotation.yaw = state.characterYaw;
-                entity.pivot.rotation.z = state.characterYaw;
+                eventBusRef.publish('MOVE_INPUT', { dx: inputDx, dy: inputDy, isMoving: true });
+                eventBusRef.publish('ENTITY_ROTATE', { yaw: targetYaw });
+            } else if (hasRotationInput) {
+                eventBusRef.publish('ENTITY_ROTATE', { yaw: targetYaw });
+            } else {
+                eventBusRef.publish('MOVE_INPUT', { dx: 0, dy: 0, isMoving: false });
             }
-
 
             const dist = state.springarm_length;
             camera.position.set(
@@ -232,16 +293,26 @@ export function update(deltaTime) {
         } 
         else if (state.view === 'topdown') {
             let dx = 0, dy = 0;
-            if (keys['KeyW']) dy += 1; if (keys['KeyS']) dy -= 1;
-            if (keys['KeyA']) dx -= 1; if (keys['KeyD']) dx += 1;
+            if (keys['KeyW']) dy += 1; 
+            if (keys['KeyS']) dy -= 1;
+            if (keys['KeyA']) dx -= 1; 
+            if (keys['KeyD']) dx += 1;
             
             state.isMoving = (dx !== 0 || dy !== 0);
             
             if (state.isMoving) {
-                entity.position.x += dx * speed;
-                entity.position.y += dy * speed;
-                entity.pivot.position.set(entity.position.x, entity.position.y, entity.position.z);
-
+                const len = Math.sqrt(dx * dx + dy * dy);
+                inputDx = dx / len;
+                inputDy = dy / len;
+                targetYaw = Math.atan2(inputDx, inputDy);
+                state.characterYaw = targetYaw;
+                
+                eventBusRef.publish('MOVE_INPUT', { dx: inputDx, dy: inputDy, isMoving: true });
+                eventBusRef.publish('ENTITY_ROTATE', { yaw: targetYaw });
+            } else if (hasRotationInput) {
+                eventBusRef.publish('ENTITY_ROTATE', { yaw: targetYaw });
+            } else {
+                eventBusRef.publish('MOVE_INPUT', { dx: 0, dy: 0, isMoving: false });
             }
 
             camera.position.set(state.target.x, state.target.y, state.springarm_length);

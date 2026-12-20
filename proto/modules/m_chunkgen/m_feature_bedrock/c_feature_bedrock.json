@@ -2,7 +2,7 @@
   "id": "m_feature_bedrock",
   "name": "Фича: Слой бедрока",
   "entry": "m_feature_bedrock.js",
-  "active_by_default": false,
+  "active_by_default": true,
   "children_folders": [],
   "settings": {
     "layer_height": 1,

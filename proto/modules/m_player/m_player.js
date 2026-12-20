@@ -43,7 +43,7 @@ export function init(worldState, eventBus, settings) {
     const faceGeo = new THREE.BoxGeometry(0.2, 0.2, 0.2);
     const faceMat = new THREE.MeshBasicMaterial({ color: 0xffff00 });
     const faceMesh = new THREE.Mesh(faceGeo, faceMat);
-    faceMesh.position.set(0.6, 0, 0); // Сдвигаем по X (это будет "перед" после поворота группы)
+    faceMesh.position.set(0.6, 0, 0);
     mesh.add(faceMesh);
 
     pivot.add(mesh);
@@ -53,16 +53,26 @@ export function init(worldState, eventBus, settings) {
         id: 'player1',
         type: 'player',
         position: { ...spawnPos },
-        rotation: { yaw: 0 }, // Yaw персонажа (вокруг Z)
+        rotation: { yaw: 0 },
         mesh: mesh,
         pivot: pivot
     };
 
     entities.set(entity.id, entity);
-    worldState.set('entities.player1', entity);
+    
+    // Сохраняем в WorldState и как Map (для итерации), и как свойство (для прямого доступа)
+    const worldEntities = worldState.get('entities');
+    if (worldEntities instanceof Map) {
+        worldEntities.set(entity.id, entity);
+        console.log('Entity saved to worldState Map');
+    } else {
+        console.warn('worldState.entities is not a Map!');
+    }
+    worldState.set('entities.' + entity.id, entity);
 
+    console.log('Publishing ENTITY_CREATED for:', entity.id);
     eventBus.publish('ENTITY_CREATED', { entity });
-    console.log('Player entity created:', entity.id);
+    console.log('✅ Player entity created:', entity.id);
 }
 
 export function getEntity(id) {

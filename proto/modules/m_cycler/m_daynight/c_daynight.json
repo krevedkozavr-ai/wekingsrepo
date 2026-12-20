@@ -2,7 +2,7 @@
   "id": "m_daynight",
   "name": "Солнце и тени",
   "entry": "m_daynight.js",
-  "active_by_default": false,
+  "active_by_default": true,
   "children_folders": [],
   "settings": {
     "ambient_intensity": 0.6,

@@ -1,8 +1,8 @@
 {
   "id": "m_player",
-  "name": "Менеджер сущностей",
+  "name": "Player Manager",
   "entry": "m_player.js",
-  "active_by_default": false,
+  "active_by_default": true,
   "children_folders": ["m_player_controller"],
   "settings": {
     "spawn_x": 0,

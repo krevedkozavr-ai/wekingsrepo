@@ -2,7 +2,7 @@
   "id": "m_renderer",
   "name": "Рендерер (Three.js)",
   "entry": "m_renderer.js",
-  "active_by_default": false,
+  "active_by_default": true,
   "children_folders": ["m_voxel_renderer"],
   "settings": {
     "background_color": "#1a1a1a",
