@@ -9,6 +9,8 @@
     "rot_speed": 1.5,
     "mouse_sensitivity": 0.005,
     "tpp_distance": 15,
-    "topdown_height": 30
+    "topdown_height": 30,
+    "fpp_threshold": 1.0,
+    "look_ahead_distance": 1.0
   }
 }

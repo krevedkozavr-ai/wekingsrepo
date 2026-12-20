@@ -7,6 +7,16 @@
   "settings": {
     "spawn_x": 0,
     "spawn_y": 0,
-    "entity_color": "#4444ff"
+    "entity_color": "#4444ff",
+    "body_radius": 0.5,
+    "body_length": 1.0,
+    "head_radius": 0.46,
+    "head_offset_z": 1.8,
+    "eye_offset_z": 1.6,
+    "eye_marker_offset_x": 0.18,
+    "eye_forward_offset_y": 0.42,
+    "eye_up_offset_z": 0.15,
+    "eye_marker_radius": 0.08,
+    "move_speed": 5
   }
 }

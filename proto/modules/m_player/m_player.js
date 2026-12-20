@@ -1,93 +1,87 @@
 import * as THREE from 'three';
 
-let eventUnsubscribers = [];
-let entities = new Map();
+let scene = null;
+let eventBusRef = null;
+let playerEntity = null;
 
 export function init(worldState, eventBus, settings) {
-    console.log('Player manager initialized');
-    const scene = worldState.get('renderer.scene');
-    const getTopBlock = worldState.get('world.getTopBlock');
-    
-    if (!scene || !getTopBlock) {
-        console.error('Scene or getTopBlock not found!');
-        return;
-    }
+    console.log('Player module initialized (Mesh Creation)');
+    scene = worldState.get('renderer.scene');
+    eventBusRef = eventBus;
 
-    const spawnX = settings.spawn_x || 0;
-    const spawnY = settings.spawn_y || 0;
-    const spawnZ = getTopBlock(spawnX, spawnY);
-    const spawnPos = {
-        x: spawnX,
-        y: spawnY,
-        z: spawnZ >= 0 ? spawnZ + 1 : 0
+    const spawnPos = { 
+        x: settings.spawn_x || 0, 
+        y: settings.spawn_y || 0, 
+        z: 0 
     };
 
-    console.log('Spawning player at:', spawnPos);
-
-    // Создаем Pivot (группу) для вращения вокруг Z
+    // Pivot (позиция и рыскание тела)
     const pivot = new THREE.Group();
     pivot.position.set(spawnPos.x, spawnPos.y, spawnPos.z);
     scene.add(pivot);
 
-    // Создаем капсулу внутри Pivot
-    const geometry = new THREE.CapsuleGeometry(0.5, 1, 4, 8);
-    const material = new THREE.MeshLambertMaterial({ 
+    // Тело (Капсула)
+    const bodyRadius = settings.body_radius || 0.5;
+    const bodyLength = settings.body_length || 1.0;
+    const bodyGeo = new THREE.CapsuleGeometry(bodyRadius, bodyLength, 4, 8);
+    const bodyMat = new THREE.MeshLambertMaterial({ 
         color: new THREE.Color(settings.entity_color || '#4444ff') 
     });
-    const mesh = new THREE.Mesh(geometry, material);
-    
-    // Поворачиваем капсулу, чтобы она стояла вертикально (Z-up)
-    mesh.rotation.x = Math.PI / 2;
-    
-    // Добавляем маркер "лица" (маленький кубик спереди), чтобы видеть куда смотрит персонаж
-    const faceGeo = new THREE.BoxGeometry(0.2, 0.2, 0.2);
-    const faceMat = new THREE.MeshBasicMaterial({ color: 0xffff00 });
-    const faceMesh = new THREE.Mesh(faceGeo, faceMat);
-    faceMesh.position.set(0.6, 0, 0);
-    mesh.add(faceMesh);
+    const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+    bodyMesh.rotation.x = Math.PI / 2; // Z-up
+    bodyMesh.position.z = (bodyLength / 2) + bodyRadius;
+    pivot.add(bodyMesh);
 
-    pivot.add(mesh);
+    // Голова (Сфера)
+    const headRadius = settings.head_radius || 0.46;
+    const headGeo = new THREE.SphereGeometry(headRadius, 16, 16);
+    const headMesh = new THREE.Mesh(headGeo, bodyMat);
+    headMesh.position.z = settings.head_offset_z || 1.8;
+    pivot.add(headMesh);
 
-    // Создаём entity
-    const entity = {
+    // Глаза (ДЕТИ головы, локальные координаты относительно центра головы)
+    const eyeRadius = settings.eye_marker_radius || 0.08;
+    const eyeGeo = new THREE.SphereGeometry(eyeRadius, 8, 8);
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+
+    const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+    leftEye.position.set(
+        -(settings.eye_marker_offset_x || 0.18),
+        settings.eye_forward_offset_y || 0.42,
+        settings.eye_up_offset_z || 0.15
+    );
+    headMesh.add(leftEye);
+
+    const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+    rightEye.position.set(
+        settings.eye_marker_offset_x || 0.18,
+        settings.eye_forward_offset_y || 0.42,
+        settings.eye_up_offset_z || 0.15
+    );
+    headMesh.add(rightEye);
+
+    // Сущность
+    playerEntity = {
         id: 'player1',
         type: 'player',
         position: { ...spawnPos },
-        rotation: { yaw: 0 },
-        mesh: mesh,
-        pivot: pivot
+        rotation: { yaw: 0, headYaw: 0, headPitch: 0 },
+        mesh: bodyMesh,
+        headMesh: headMesh,
+        pivot: pivot,
+        metadata: { 
+            eyeOffsetZ: settings.eye_offset_z || 1.6 
+        }
     };
 
-    entities.set(entity.id, entity);
-    
-    // Сохраняем в WorldState и как Map (для итерации), и как свойство (для прямого доступа)
-    const worldEntities = worldState.get('entities');
-    if (worldEntities instanceof Map) {
-        worldEntities.set(entity.id, entity);
-        console.log('Entity saved to worldState Map');
-    } else {
-        console.warn('worldState.entities is not a Map!');
-    }
-    worldState.set('entities.' + entity.id, entity);
-
-    console.log('Publishing ENTITY_CREATED for:', entity.id);
-    eventBus.publish('ENTITY_CREATED', { entity });
-    console.log('✅ Player entity created:', entity.id);
+    worldState.get('entities').set(playerEntity.id, playerEntity);
+    eventBusRef.publish('ENTITY_CREATED', { entity: playerEntity });
 }
 
-export function getEntity(id) {
-    return entities.get(id);
-}
-
-export function update(deltaTime) {}
+export function update() {}
 
 export function destroy() {
-    console.log('Player manager destroyed');
-    entities.forEach((entity) => {
-        if (entity.pivot) {
-            entity.pivot.parent.remove(entity.pivot);
-        }
-    });
-    entities.clear();
-    eventUnsubscribers.forEach(u => u());
+    if (playerEntity && playerEntity.pivot) {
+        scene.remove(playerEntity.pivot);
+    }
 }

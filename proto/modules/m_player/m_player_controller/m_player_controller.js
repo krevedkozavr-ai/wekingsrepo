@@ -1,100 +1,155 @@
 let eventUnsubscribers = [];
 let eventBusRef = null;
 let targetEntity = null;
-let worldStateRef = null;
-let currentMode = 'freecam';
-let currentInput = { dx: 0, dy: 0, isMoving: false };
-let currentYaw = 0;
+let settingsRef = null;
+
+let state = {
+    currentMode: 'freecam',
+    isMoving: false,
+    input: { dx: 0, dy: 0 },
+    bodyYaw: 0,
+    targetBodyYaw: 0,
+    maxHeadAngleRad: 35 * Math.PI / 180,
+    lerpFactor: 0.15
+};
+
+function normalizeAngle(a) {
+    while (a > Math.PI) a -= 2 * Math.PI;
+    while (a < -Math.PI) a += 2 * Math.PI;
+    return a;
+}
+
+function lerpAngle(cur, tgt, f) {
+    return cur + normalizeAngle(tgt - cur) * f;
+}
 
 export function init(worldState, eventBus, settings) {
     console.log('Player controller initialized');
-    worldStateRef = worldState;
     eventBusRef = eventBus;
+    settingsRef = settings;
+    
+    state.maxHeadAngleRad = (settings.max_head_angle_deg || 35) * Math.PI / 180;
+    state.lerpFactor = settings.lerp_factor || 0.15;
 
-    // ЗАЩИТА: Проверяем, не создана ли сущность УЖЕ (из-за порядка загрузки модулей)
     const entities = worldState.get('entities');
-    if (entities instanceof Map && entities.size > 0) {
+    if (entities instanceof Map) {
         for (const ent of entities.values()) {
             if (ent && ent.type === 'player') {
                 targetEntity = ent;
-                currentYaw = targetEntity.rotation.yaw || 0;
-                console.log('✅ Player controller found existing player entity:', targetEntity.id);
+                state.bodyYaw = targetEntity.rotation.yaw || 0;
+                state.targetBodyYaw = state.bodyYaw;
                 break;
             }
         }
     }
 
-    if (!targetEntity) {
-        console.warn('⚠️ Player entity not found yet, waiting for ENTITY_CREATED event');
-    }
-
-    // Подписываемся на будущие создания (на случай динамического спавна)
-    eventUnsubscribers.push(eventBus.subscribe('ENTITY_CREATED', (data) => {
-        if (data.entity && data.entity.type === 'player') {
-            targetEntity = data.entity;
-            currentYaw = targetEntity.rotation.yaw || 0;
-            console.log('✅ Player controller now managing:', targetEntity.id);
+    eventUnsubscribers.push(eventBus.subscribe('ENTITY_CREATED', (d) => {
+        if (d.entity && d.entity.type === 'player') {
+            targetEntity = d.entity;
+            state.bodyYaw = targetEntity.rotation.yaw || 0;
+            state.targetBodyYaw = state.bodyYaw;
         }
     }));
 
-    eventUnsubscribers.push(eventBus.subscribe('CAMERA_MODE_CHANGE', (data) => {
-        currentMode = data.mode;
-        console.log('Player controller mode:', currentMode);
+    eventUnsubscribers.push(eventBus.subscribe('CAMERA_MODE_CHANGE', (d) => {
+        state.currentMode = d.mode;
     }));
 
-    eventUnsubscribers.push(eventBus.subscribe('MOVE_INPUT', (data) => {
-        currentInput = data;
+    // === Движение с плавным поворотом тела (убран мгновенный прыжок) ===
+    eventUnsubscribers.push(eventBus.subscribe('MOVE_INPUT', (d) => {
+        state.isMoving = d.isMoving;
+        state.input = { dx: d.dx || 0, dy: d.dy || 0 };
+        if (d.isMoving && d.yaw !== undefined && state.currentMode === 'interact') {
+            state.targetBodyYaw = d.yaw;
+            // УБРАНО: state.bodyYaw = d.yaw; — теперь поворот плавный через lerp
+        }
     }));
 
-    eventUnsubscribers.push(eventBus.subscribe('ENTITY_ROTATE', (data) => {
-        currentYaw = data.yaw;
+    // Явный поворот через Q/E
+    eventUnsubscribers.push(eventBus.subscribe('ENTITY_ROTATE', (d) => {
+        state.targetBodyYaw = d.yaw;
+        state.bodyYaw = d.yaw;
+        if (targetEntity?.pivot) {
+            targetEntity.pivot.rotation.z = Math.PI / 2 - state.bodyYaw;
+        }
+        targetEntity.rotation.yaw = state.bodyYaw;
+    }));
+
+    // Камера (танковая башня + FPP)
+    eventUnsubscribers.push(eventBus.subscribe('CAMERA_VIEW_UPDATED', (d) => {
+        if (!targetEntity) return;
+
+        // Скрытие мешей в FPP
+        if (targetEntity.mesh) targetEntity.mesh.visible = !d.isFPP;
+        if (targetEntity.headMesh) targetEntity.headMesh.visible = !d.isFPP;
+
+        if (state.currentMode === 'interact') {
+            const delta = normalizeAngle(d.headYaw - state.bodyYaw);
+            
+            if (!state.isMoving) {
+                // В покое: доворачиваем тело к направлению головы
+                if (Math.abs(delta) > state.maxHeadAngleRad) {
+                    state.targetBodyYaw = d.headYaw - Math.sign(delta) * state.maxHeadAngleRad;
+                } else {
+                    state.targetBodyYaw = d.headYaw;
+                }
+            }
+            // При движении тело поворачивается к направлению движения (через lerp)
+
+            // Визуальный поворот головы (с компенсацией -90°)
+            const rel = normalizeAngle(d.headYaw - state.bodyYaw);
+            if (targetEntity.headMesh) {
+                targetEntity.headMesh.rotation.z = rel - Math.PI / 2;
+                targetEntity.headMesh.rotation.x = d.headPitch;
+            }
+            targetEntity.rotation.headYaw = d.headYaw;
+            targetEntity.rotation.headPitch = d.headPitch;
+        }
+    }));
+
+    // Окончание вращения
+    eventUnsubscribers.push(eventBus.subscribe('CAMERA_ROTATION_STOPPED', (d) => {
+        if (!state.isMoving && state.currentMode === 'interact') {
+            state.targetBodyYaw = d.yaw;
+        }
     }));
 }
 
 export function update(deltaTime) {
-    if (!targetEntity) {
-        return;
-    }
-    
-    if (currentMode !== 'interact') {
-        return;
-    }
+    if (!targetEntity) return;
 
-    const speed = 5 * deltaTime;
-
-    if (currentInput.isMoving) {
-        // Обновляем логическую позицию
-        targetEntity.position.x += currentInput.dx * speed;
-        targetEntity.position.y += currentInput.dy * speed;
+    // Движение + плавный поворот тела
+    if (state.isMoving && state.currentMode === 'interact') {
+        const speed = (settingsRef?.move_speed || 5) * deltaTime;
+        targetEntity.position.x += state.input.dx * speed;
+        targetEntity.position.y += state.input.dy * speed;
         
-        // Обновляем ТОЛЬКО pivot (родительский объект)
-        // Mesh - дочерний элемент, он двигается вместе с pivot автоматически
+        // Плавный поворот тела к направлению движения
+        state.bodyYaw = lerpAngle(state.bodyYaw, state.targetBodyYaw, state.lerpFactor);
+        if (targetEntity.pivot) {
+            targetEntity.pivot.rotation.z = Math.PI / 2 - state.bodyYaw;
+        }
+        targetEntity.rotation.yaw = state.bodyYaw;
+        
         if (targetEntity.pivot) {
             targetEntity.pivot.position.set(
-                targetEntity.position.x, 
-                targetEntity.position.y, 
+                targetEntity.position.x,
+                targetEntity.position.y,
                 targetEntity.position.z
             );
         }
-
-        // Применяем поворот к pivot
-        targetEntity.rotation.yaw = currentYaw;
-        if (targetEntity.pivot) {
-            targetEntity.pivot.rotation.z = currentYaw;
-        }
-
         eventBusRef.publish('ENTITY_MOVED', { entity: targetEntity });
-    } else if (currentYaw !== targetEntity.rotation.yaw) {
-        // Только поворот без движения (например, при нажатии Q/E)
-        targetEntity.rotation.yaw = currentYaw;
+    } 
+    // Плавный доворот тела в покое
+    else if (state.currentMode === 'interact') {
+        state.bodyYaw = lerpAngle(state.bodyYaw, state.targetBodyYaw, state.lerpFactor);
         if (targetEntity.pivot) {
-            targetEntity.pivot.rotation.z = currentYaw;
+            targetEntity.pivot.rotation.z = Math.PI / 2 - state.bodyYaw;
         }
-        eventBusRef.publish('ENTITY_MOVED', { entity: targetEntity });
+        targetEntity.rotation.yaw = state.bodyYaw;
     }
 }
 
 export function destroy() {
-    console.log('Player controller destroyed');
     eventUnsubscribers.forEach(u => u());
 }

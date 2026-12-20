@@ -3,5 +3,9 @@
   "name": "Player Controller",
   "entry": "m_player_controller.js",
   "active_by_default": true,
-  "settings": {}
+  "settings": {
+    "max_head_angle_deg": 35,
+    "lerp_factor": 0.15,
+    "move_speed": 5
+  }
 }
