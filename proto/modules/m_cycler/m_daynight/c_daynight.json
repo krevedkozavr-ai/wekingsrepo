@@ -3,11 +3,13 @@
   "name": "Солнце и тени",
   "entry": "m_daynight.js",
   "active_by_default": true,
-  "children_folders": [],
+  "children_folders": ["m_twilight"],
   "settings": {
     "sun_radius": 100,
     "sun_intensity": 1.2,
     "ambient_intensity_day": 0.6,
-    "ambient_intensity_night": 0.1
+    "ambient_intensity_night": 0.1,
+    "sun_size": 5,
+    "sun_color": "#ffffcc"
   }
 }
