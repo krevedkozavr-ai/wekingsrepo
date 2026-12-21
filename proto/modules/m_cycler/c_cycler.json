@@ -3,7 +3,7 @@
   "name": "Циклер (Время/Погода)",
   "entry": "m_cycler.js",
   "active_by_default": true,
-  "children_folders": ["m_daynight"],
+  "children_folders": ["m_daynight", "m_moon"],
   "settings": {
     "day_duration_seconds": 20,
     "season_duration_days": 5,
