@@ -5,10 +5,9 @@
   "active_by_default": true,
   "children_folders": [],
   "settings": {
-    "ambient_intensity": 0.6,
-    "sun_intensity": 0.8,
-    "sun_x": 50,
-    "sun_y": 50,
-    "sun_z": 100
+    "sun_radius": 100,
+    "sun_intensity": 1.2,
+    "ambient_intensity_day": 0.6,
+    "ambient_intensity_night": 0.1
   }
 }
