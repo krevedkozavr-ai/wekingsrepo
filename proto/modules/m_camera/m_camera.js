@@ -235,6 +235,7 @@ export function update(deltaTime) {
     }
 }
 
+
 export function destroy() {
     eventUnsubscribers.forEach(u => u());
     if (uiContainer) uiContainer.remove();
