@@ -4,5 +4,19 @@
   "entry": "m_cycler.js",
   "active_by_default": true,
   "children_folders": ["m_daynight"],
-  "settings": {}
+  "settings": {
+    "day_duration_seconds": 20,
+    "season_duration_days": 5,
+    "season_string": "wsShSawc",
+    "season_day_lengths": {
+      "w": 8,
+      "s": 12,
+      "S": 14,
+      "h": 10,
+      "a": 10,
+      "c": 6
+    },
+    "pause": true,
+    "debug_mode": true
+  }
 }
