@@ -5,8 +5,8 @@
   "active_by_default": true,
   "children_folders": ["m_daynight", "m_moon"],
   "settings": {
-    "day_duration_seconds": 20,
-    "season_duration_days": 5,
+    "day_duration_seconds": 3,
+    "season_duration_days": 2,
     "season_string": "wsShSawc",
     "season_day_lengths": {
       "w": 8,
@@ -16,7 +16,7 @@
       "a": 10,
       "c": 6
     },
-    "pause": true,
+    "pause": false,
     "debug_mode": true
   }
 }

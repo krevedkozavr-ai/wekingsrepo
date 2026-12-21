@@ -62,3 +62,43 @@ body {
     --title-background-color: #4CAF50 !important;
     --widget-color: #4CAF50 !important;
 }
+
+/* Lil-gui стилизация под темную тему прототипа */
+.lil-gui {
+    --background-color: rgba(30, 30, 30, 0.95) !important;
+    --title-background-color: #4CAF50 !important;
+    --widget-color: #4CAF50 !important;
+    --hover-color: #45a049 !important;
+    --focus-color: #3d8b40 !important;
+    --number-color: #2cc9ff !important;
+    --string-color: #a2ff00 !important;
+    z-index: 101 !important;
+}
+
+.lil-gui .title {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    font-weight: bold;
+    color: #ffffff !important;
+}
+
+/* Встроенный lil-gui внутри модуля */
+.moon-gui-container {
+    margin-top: 10px;
+    border-top: 1px solid #444;
+    padding-top: 10px;
+}
+
+.moon-gui-container .lil-gui {
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+}
+
+.moon-gui-container .lil-gui > .title {
+    display: none; /* Скрываем заголовок GUI, так как он уже есть в модуле */
+}
+
+.moon-gui-container .lil-gui .children {
+    max-height: 400px;
+    overflow-y: auto;
+}

@@ -137,7 +137,7 @@ function onWheel(e) {
     e.preventDefault();
     const delta = e.deltaY > 0 ? -1 : 1;
     if (state.view === 'topdown') state.springarm_length = Math.max(5, state.springarm_length - delta * 2);
-    else if (state.view === 'tpp') state.springarm_length = Math.max(0, Math.min(50, state.springarm_length - delta * 2));
+    else if (state.view === 'tpp') state.springarm_length = Math.max(0, state.springarm_length - delta * 2);
 }
 
 function applySpringArm(anchor, dist) {

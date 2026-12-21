@@ -7,7 +7,7 @@
   "settings": {
     "default_cycle_days": 7,
     "default_light_intensity": 0.3,
-    "debug_mode": false,
+    "debug_mode": true,
     "moons": [
       {
         "id": "moon_primary",
@@ -16,21 +16,26 @@
         "cycle_days": 7,
         "light_intensity": 0.3,
         "color": "#aaaaff",
+        "mask_color": "#000011",
+        "mask_darkness": 0.85,
         "orbit_direction": 1,
         "phase_offset": 3.14159265,
-        "azimuth_offset": 90,
-        "mask_darkness": 0.85
-      },{
+        "azimuth_offset": 1.57,
+        "visible": true
+      },
+      {
         "id": "moon_minor",
         "radius": 1.0,
         "orbit_distance": 40,
         "cycle_days": 7,
         "light_intensity": 0.3,
         "color": "#ff00ff",
+        "mask_color": "#110011",
+        "mask_darkness": 0.85,
         "orbit_direction": 1,
         "phase_offset": 3.14159265,
-        "azimuth_offset": 45,
-        "mask_darkness": 0.85
+        "azimuth_offset": 0.785,
+        "visible": true
       }
     ]
   }
