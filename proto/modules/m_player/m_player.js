@@ -15,7 +15,7 @@ export function init(worldState, eventBus, settings) {
         z: 0 
     };
 
-    // Pivot (позиция и рыскание тела)
+    // Pivot (позиция + bodyYaw)
     const pivot = new THREE.Group();
     pivot.position.set(spawnPos.x, spawnPos.y, spawnPos.z);
     scene.add(pivot);
@@ -32,14 +32,24 @@ export function init(worldState, eventBus, settings) {
     bodyMesh.position.z = (bodyLength / 2) + bodyRadius;
     pivot.add(bodyMesh);
 
-    // Голова (Сфера)
+    // === НОВАЯ ИЕРАРХИЯ ГОЛОВЫ ===
+    
+    // Уровень 1: headYawMesh — вращается только по горизонтали (Z)
+    const headYawMesh = new THREE.Group();
+    headYawMesh.position.z = settings.head_offset_z || 1.8;
+    pivot.add(headYawMesh);
+
+    // Уровень 2: headPitchMesh — вращается только по вертикали (X)
+    const headPitchMesh = new THREE.Group();
+    headYawMesh.add(headPitchMesh);
+
+    // Визуальная сфера головы (дети headPitchMesh, чтобы наклонялась вместе с ним)
     const headRadius = settings.head_radius || 0.46;
     const headGeo = new THREE.SphereGeometry(headRadius, 16, 16);
-    const headMesh = new THREE.Mesh(headGeo, bodyMat);
-    headMesh.position.z = settings.head_offset_z || 1.8;
-    pivot.add(headMesh);
+    const headVisual = new THREE.Mesh(headGeo, bodyMat);
+    headPitchMesh.add(headVisual);
 
-    // Глаза (ДЕТИ головы, локальные координаты относительно центра головы)
+    // Глаза (дети headPitchMesh — наклоняются вместе с головой)
     const eyeRadius = settings.eye_marker_radius || 0.08;
     const eyeGeo = new THREE.SphereGeometry(eyeRadius, 8, 8);
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
@@ -50,7 +60,7 @@ export function init(worldState, eventBus, settings) {
         settings.eye_forward_offset_y || 0.42,
         settings.eye_up_offset_z || 0.15
     );
-    headMesh.add(leftEye);
+    headPitchMesh.add(leftEye);
 
     const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
     rightEye.position.set(
@@ -58,7 +68,7 @@ export function init(worldState, eventBus, settings) {
         settings.eye_forward_offset_y || 0.42,
         settings.eye_up_offset_z || 0.15
     );
-    headMesh.add(rightEye);
+    headPitchMesh.add(rightEye);
 
     // Сущность
     playerEntity = {
@@ -67,7 +77,8 @@ export function init(worldState, eventBus, settings) {
         position: { ...spawnPos },
         rotation: { yaw: 0, headYaw: 0, headPitch: 0 },
         mesh: bodyMesh,
-        headMesh: headMesh,
+        headYawMesh: headYawMesh,   // для горизонтального поворота
+        headPitchMesh: headPitchMesh, // для вертикального наклона
         pivot: pivot,
         metadata: { 
             eyeOffsetZ: settings.eye_offset_z || 1.6 

@@ -52,10 +52,16 @@ export function init(worldState, eventBus, settings) {
     }));
     eventUnsubscribers.push(eventBus.subscribe('CAMERA_MOUSE_TOGGLE', (d) => { state.mouseEnabled = d.enabled; }));
 
+    // === Принудительный поворот камеры от тела (несворачиваемая шея) ===
+    eventUnsubscribers.push(eventBus.subscribe('CAMERA_FORCE_YAW', (d) => {
+        state.yaw = d.yaw;
+    }));
+
     window.addEventListener('keydown', e => {
         keys[e.code] = true;
-        if ((e.code === 'KeyQ' || e.code === 'KeyE') && state.mode === 'interact')
+        if ((e.code === 'KeyQ' || e.code === 'KeyE') && state.mode === 'interact') {
             eventBusRef.publish('CAMERA_ROTATION_STOPPED', { yaw: state.yaw });
+        }
     });
     window.addEventListener('keyup', e => keys[e.code] = false);
 
@@ -134,7 +140,6 @@ function onWheel(e) {
     else if (state.view === 'tpp') state.springarm_length = Math.max(0, Math.min(50, state.springarm_length - delta * 2));
 }
 
-// === Единая anchor-формула камеры (решает "ныряние в ноги") ===
 function applySpringArm(anchor, dist) {
     const fx = Math.sin(state.yaw) * Math.cos(state.pitch);
     const fy = Math.cos(state.yaw) * Math.cos(state.pitch);
@@ -165,7 +170,6 @@ export function update(deltaTime) {
             if (keys['Space']) state.target.z += speed;
             applySpringArm(state.target, state.springarm_length);
         } else if (state.view === 'topdown') {
-            // === ВОЗВРАЩЕНО движение topdown ===
             if (keys['KeyW']) state.target.y += speed;
             if (keys['KeyS']) state.target.y -= speed;
             if (keys['KeyA']) state.target.x -= speed;
@@ -198,31 +202,36 @@ export function update(deltaTime) {
                 eventBusRef.publish('MOVE_INPUT', { dx: dx / len, dy: dy / len, isMoving: true, yaw: targetYaw });
             } else if (hasRot) {
                 eventBusRef.publish('ENTITY_ROTATE', { yaw: targetYaw });
+                eventBusRef.publish('MOVE_INPUT', { dx: 0, dy: 0, isMoving: false });
             } else {
                 eventBusRef.publish('MOVE_INPUT', { dx: 0, dy: 0, isMoving: false });
             }
+
             const eyeZ = targetEntity.metadata?.eyeOffsetZ || 1.6;
             const anchor = { x: state.target.x, y: state.target.y, z: state.target.z + eyeZ };
             applySpringArm(anchor, state.springarm_length);
             const isFPP = state.springarm_length < (settingsRef?.fpp_threshold || 1.0);
             eventBusRef.publish('CAMERA_VIEW_UPDATED', {
-                isFPP, headYaw: state.yaw, headPitch: isFPP ? state.pitch : 0
+                isFPP, headYaw: state.yaw, headPitch: state.pitch
             });
         } else if (state.view === 'topdown') {
-            let dx = 0, dy = 0;
-            if (keys['KeyW']) dy += 1; if (keys['KeyS']) dy -= 1;
-            if (keys['KeyA']) dx -= 1; if (keys['KeyD']) dx += 1;
-            const isMoving = (dx !== 0 || dy !== 0);
-            if (isMoving) {
-                const len = Math.hypot(dx, dy);
-                targetYaw = Math.atan2(dx / len, dy / len);
-                eventBusRef.publish('MOVE_INPUT', { dx: dx / len, dy: dy / len, isMoving: true, yaw: targetYaw });
-            } else eventBusRef.publish('MOVE_INPUT', { dx: 0, dy: 0, isMoving: false });
-            camera.position.set(state.target.x, state.target.y, state.springarm_length);
-            camera.lookAt(state.target.x, state.target.y - 1, 0);
-            camera.rotation.z = 0;
-            eventBusRef.publish('CAMERA_VIEW_UPDATED', { isFPP: false, headYaw: state.yaw, headPitch: 0 });
-        }
+			let dx = 0, dy = 0;
+			if (keys['KeyW']) dy += 1; if (keys['KeyS']) dy -= 1;
+			if (keys['KeyA']) dx -= 1; if (keys['KeyD']) dx += 1;
+			const isMoving = (dx !== 0 || dy !== 0);
+			if (isMoving) {
+				const len = Math.hypot(dx, dy);
+				targetYaw = Math.atan2(dx / len, dy / len);
+				eventBusRef.publish('MOVE_INPUT', { dx: dx / len, dy: dy / len, isMoving: true, yaw: targetYaw });
+			} else {
+				eventBusRef.publish('MOVE_INPUT', { dx: 0, dy: 0, isMoving: false });
+			}
+			camera.position.set(state.target.x, state.target.y, state.springarm_length);
+			camera.lookAt(state.target.x, state.target.y - 1, 0);
+			camera.rotation.z = 0;
+			// === ИСПРАВЛЕНО: headPitch = 0 в topdown ===
+			eventBusRef.publish('CAMERA_VIEW_UPDATED', { isFPP: false, headYaw: state.yaw, headPitch: 0 });
+		}
     }
 }
 
