@@ -13,7 +13,6 @@ export function init(worldState, eventBus, settings) {
     eventBusRef = eventBus;
     settingsRef = settings;
 
-    // Записываем настройки в WorldState для m_submoon
     worldState.set('m_moon.settings', settings);
 
     const scene = worldState.get('renderer.scene');
@@ -113,6 +112,7 @@ export function buildGUI(gui, settings) {
                 phase: 0,
                 lookAtSun: false,
                 submoons: [],
+                circles: [],
                 visible: true
             };
             settingsRef.moons.push(newMoon);
@@ -237,18 +237,6 @@ export function update(deltaTime) {
 
         pivot.position.copy(P);
 
-        // Записываем позицию в WorldState для m_submoon
-        worldStateRef.set(`moon.positions.${moonId}`, { x: P.x, y: P.y, z: P.z });
-
-        const moonColor = new THREE.Color(config.color || '#aaaaaa');
-        const reflectCoef = config.reflectCoef !== undefined ? config.reflectCoef : 1.0;
-        const finalColor = sunColor.clone().multiply(moonColor).multiplyScalar(reflectCoef);
-        topMesh.material.color.copy(finalColor);
-
-        const opacity = config.bottomColorOpacity !== undefined ? config.bottomColorOpacity : 0;
-        const bottomColor = finalColor.clone().multiplyScalar(1 - opacity);
-        bottomMesh.material.color.copy(bottomColor);
-
         const lookAtSun = config.lookAtSun || false;
 
         if (lookAtSun) {
@@ -263,6 +251,24 @@ export function update(deltaTime) {
             pivot.rotation.z = data.currentSpin;
         }
         data.prevTotalDays = totalDays;
+
+        // Записываем позицию и ориентацию в WorldState для submoons и circles
+        worldStateRef.set(`moon.positions.${moonId}`, { x: P.x, y: P.y, z: P.z });
+        worldStateRef.set(`moon.orientations.${moonId}`, {
+            x: pivot.quaternion.x,
+            y: pivot.quaternion.y,
+            z: pivot.quaternion.z,
+            w: pivot.quaternion.w
+        });
+
+        const moonColor = new THREE.Color(config.color || '#aaaaaa');
+        const reflectCoef = config.reflectCoef !== undefined ? config.reflectCoef : 1.0;
+        const finalColor = sunColor.clone().multiply(moonColor).multiplyScalar(reflectCoef);
+        topMesh.material.color.copy(finalColor);
+
+        const opacity = config.bottomColorOpacity !== undefined ? config.bottomColorOpacity : 0;
+        const bottomColor = finalColor.clone().multiplyScalar(1 - opacity);
+        bottomMesh.material.color.copy(bottomColor);
 
         const cyclesFloat = speed > 0 ? angle / (2 * Math.PI) : -angle / (2 * Math.PI);
         const cyclesInt = Math.floor(cyclesFloat);
@@ -300,8 +306,6 @@ export function update(deltaTime) {
 
 export function onSettingsChanged(newSettings) {
     settingsRef = newSettings;
-    
-    // Обновляем настройки в WorldState для m_submoon
     worldStateRef.set('m_moon.settings', newSettings);
     
     const moonsConfig = newSettings.moons || [];

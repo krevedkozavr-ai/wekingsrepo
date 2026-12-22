@@ -1,8 +1,11 @@
 # m_moon (Луны и фазы)
 
-Подмодуль `m_cycler`, отвечающий за визуализацию и механику лун, включая фазы, ориентацию LookAtSun, спутники (submoons) и интерактивную отладку.
+Подмодуль `m_cycler`, отвечающий за визуализацию и механику лун, включая фазы, ориентацию LookAtSun, спутники (submoons), кольца (mooncircles) и интерактивную отладку.
 
 ## Конфигурация (c_moon.json)
+
+Глобальные параметры:
+- `debug_mode`: включает панель `lil-gui` для интерактивной отладки (true)
 
 Параметры каждой луны (массив `moons`):
 - `id`: уникальный идентификатор (например, "moon_primary")
@@ -19,6 +22,7 @@
 - `spin`: производное от phase, начальный поворот (вычисляется автоматически)
 - `lookAtSun`: ориентация оси вращения на солнце (false)
 - `submoons`: массив спутников этой луны (параметры см. [[m_submoon]])
+- `circles`: массив колец этой луны (параметры см. [[m_mooncircles]])
 - `visible`: видимость луны (true/false)
 
 ## Механика
@@ -31,7 +35,7 @@ angle = totalDays * 2π * speed + orbit_offset
 P_base = R * (sin(angle), 0, -cos(angle))
 P = Rz(tilt) * P_base
 
-Позиция записывается в WorldState (`moon.positions.{moonId}`) для использования подмодулем [[m_submoon]].
+Позиция и ориентация записываются в WorldState (`moon.positions.{moonId}`, `moon.orientations.{moonId}`) для использования подмодулями [[m_submoon]] и [[m_mooncircles]].
 
 ### Двухполусферная модель
 Каждая луна состоит из двух полусфер в одном `pivot` (Object3D):
@@ -72,6 +76,7 @@ geometricPhaseId = floor((cosPhase + 1) / 2 * 8) % 8 // 0..7
 - Каждая луна независима, имеет свой `pivot` и две полусферы.
 - Можно добавлять/удалять луны через GUI в реальном времени.
 - Поддержка спутников (submoons) через подмодуль [[m_submoon]].
+- Поддержка колец (mooncircles) через подмодуль [[m_mooncircles]].
 
 ## GUI (lil-gui)
 При `debug_mode: true` создаётся интерактивная панель:
@@ -86,7 +91,10 @@ geometricPhaseId = floor((cosPhase + 1) / 2 * 8) % 8 // 0..7
   - `✕ Remove`: кнопка удаления луны
 
 ## WorldState
-- **Записывает**: `moon.positions.{moonId}` (позиции лун для submoons), `m_moon.settings` (настройки для submoons).
+- **Записывает**: 
+  - `moon.positions.{moonId}` — позиции лун (для submoons и circles)
+  - `moon.orientations.{moonId}` — ориентации лун (кватернионы, для circles)
+  - `m_moon.settings` — настройки лун (для submoons и circles)
 - **Не записывает** геймплейные данные (модуль "молча существует").
 
 ## События
@@ -101,6 +109,7 @@ lookAtSun: bool
 
 ## Подмодули
 - [[m_submoon]] — спутники лун (вращаются вокруг родителей, всегда LookAtSun).
+- [[m_mooncircles]] — кольца лун (вращаются вместе с родителями, наследуют ориентацию).
 
 ## Связано
 - [[m_daynight]] — читает `sunMesh` для цвета и позиции солнца
@@ -112,12 +121,17 @@ lookAtSun: bool
 
 ## Changelog
 
+### v0.0.6 (2026-12-23)
+- Добавлен подмодуль [[m_mooncircles]] для колец лун.
+- `m_moon` теперь записывает ориентации лун в WorldState (`moon.orientations.{moonId}`) для circles.
+- Добавлено поле `circles` в конфиг луны.
+
 ### v0.0.5 (2026-12-23)
 - Добавлен подмодуль [[m_submoon]] для спутников лун.
 - `m_moon` теперь записывает позиции лун в WorldState (`moon.positions.{moonId}`) для submoons.
-- `m_moon` записывает настройки в WorldState (`m_moon.settings`) для submoons.
+- `m_moon` записывает настройки в WorldState (`m_moon.settings`) для submoons и circles.
 - Убрано ограничение на `speed` в GUI (теперь -10..10, в коде — любое число).
-- Добавлено поле `submoons` в конфиг луны.
+- Добавлены поля `submoons` и `circles` в конфиг луны.
 
 ### v0.0.4 (2026-12-23) — **Полная переработка**
 - Удалена геометрическая маска фаз (шейдер, полусфера-маска, логика "двух сил", DirectionalLight)

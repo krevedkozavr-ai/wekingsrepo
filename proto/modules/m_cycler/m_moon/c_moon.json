@@ -3,7 +3,7 @@
   "name": "Луны (LookAtSun with slerp)",
   "entry": "m_moon.js",
   "active_by_default": true,
-  "children_folders": ["m_submoon"],
+  "children_folders": ["m_submoon", "m_mooncircles"],
   "settings": {
     "moons": [
       {
@@ -32,6 +32,18 @@
             "orbit_offset": 0
           }
         ],
+        "circles": [
+          {
+            "id": "circle_1",
+            "color": "#ffffff",
+            "intensity": 1.0,
+            "orbit_distance": 5,
+            "width": 0.5,
+            "thickness": 0.1,
+            "tilt": 0,
+            "visible": true
+          }
+        ],
         "visible": true
       },
       {
@@ -49,6 +61,7 @@
         "phase": 2,
         "lookAtSun": true,
         "submoons": [],
+        "circles": [],
         "visible": true
       }
     ]
