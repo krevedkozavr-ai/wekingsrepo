@@ -2,7 +2,7 @@
   "id": "m_twilight",
   "name": "Рассветы и закаты",
   "entry": "m_twilight.js",
-  "active_by_default": true,
+  "active_by_default": false,
   "children_folders": [],
   "settings": {
     "enabled": true,

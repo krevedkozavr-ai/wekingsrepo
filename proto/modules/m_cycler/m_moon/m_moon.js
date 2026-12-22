@@ -1,13 +1,12 @@
 import * as THREE from 'three';
 
 let moonsData = new Map();
-let eventUnsubscribers = [];
 let worldStateRef = null;
 let eventBusRef = null;
 let settingsRef = null;
 
 export function init(worldState, eventBus, settings) {
-    console.log('Moon module initialized (simplified two-force phase masking)');
+    console.log('Moon module initialized (phase-driven spin)');
     worldStateRef = worldState;
     eventBusRef = eventBus;
     settingsRef = settings;
@@ -19,132 +18,126 @@ export function init(worldState, eventBus, settings) {
     }
 
     const moonsConfig = settings.moons || [];
-    const stateMoons = [];
-
     moonsConfig.forEach(config => {
         createMoonVisuals(config, scene);
-        stateMoons.push({ id: config.id, phase: 0.0, intensity: 0.0 });
     });
 
-    worldState.set('moon.moons', stateMoons);
-
-    const unsubscribeTimeTick = eventBus.subscribe('TIME_TICK', updateAllMoons);
-    eventUnsubscribers.push(unsubscribeTimeTick);
-
-    updateAllMoons();
     console.log(`Moons added to scene: ${moonsConfig.map(m => m.id).join(', ')}`);
 }
 
 function createMoonVisuals(config, scene) {
-    const light = new THREE.DirectionalLight(0xffffff, 0);
-    scene.add(light);
-
-    const geometry = new THREE.SphereGeometry(config.radius || 2.0, 16, 16);
-    const material = new THREE.MeshBasicMaterial({
-        color: new THREE.Color(config.color || '#aaaaff')
-    });
-    const mesh = new THREE.Mesh(geometry, material);
-    scene.add(mesh);
+    const R = config.radius || 2.0;
+    const segments = 32;
+    const phiSegments = 16;
 
     const pivot = new THREE.Object3D();
-    const maskRadius = (config.radius || 2.0) * 1.01;
-    const maskGeometry = new THREE.SphereGeometry(
-        maskRadius, 16, 16,
-        0, Math.PI,
-        0, Math.PI
-    );
-    
-    const darkness = config.mask_darkness !== undefined ? config.mask_darkness : 0.85;
-    const maskBaseColor = new THREE.Color(config.mask_color || '#000000');
-    const maskColor = maskBaseColor.clone().multiplyScalar(darkness);
-    
-    const maskMaterial = new THREE.MeshBasicMaterial({
-        color: maskColor,
-        side: THREE.FrontSide
-    });
-    const mask = new THREE.Mesh(maskGeometry, maskMaterial);
-    
-    // Поворачиваем маску так, чтобы её выпуклая часть смотрела вдоль локальной +Z pivot
-    mask.rotation.x = -Math.PI / 2;
-    
-    pivot.add(mask);
     scene.add(pivot);
 
-    moonsData.set(config.id, { mesh, pivot, mask, light, config, prevPhaseAngle: 0 });
+    const topGeo = new THREE.SphereGeometry(R, segments, phiSegments, 0, Math.PI * 2, 0, Math.PI / 2);
+    const topMaterial = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(config.color || '#aaaaaa')
+    });
+    const topMesh = new THREE.Mesh(topGeo, topMaterial);
+    pivot.add(topMesh);
+
+    const bottomGeo = new THREE.SphereGeometry(R, segments, phiSegments, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+    const bottomMaterial = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(0, 0, 0)
+    });
+    const bottomMesh = new THREE.Mesh(bottomGeo, bottomMaterial);
+    pivot.add(bottomMesh);
+
+    const initialSpin = (config.phase || 0) * (Math.PI / 8);
+
+    moonsData.set(config.id, {
+        pivot,
+        topMesh,
+        bottomMesh,
+        config,
+        phase: config.phase || 0,
+        fullCyclesDone: 0,
+        prevCyclesInt: 0
+    });
+
+    pivot.rotation.z = initialSpin;
+    console.log(`moon ${config.id} created (phase=${config.phase || 0}, spin=${initialSpin.toFixed(3)})`);
 }
 
 function removeMoonVisuals(moonId) {
     const data = moonsData.get(moonId);
     if (!data) return;
 
-    if (data.light && data.light.parent) data.light.parent.remove(data.light);
-    if (data.mesh && data.mesh.parent) {
-        data.mesh.parent.remove(data.mesh);
-        data.mesh.geometry.dispose();
-        data.mesh.material.dispose();
-    }
     if (data.pivot && data.pivot.parent) {
         data.pivot.parent.remove(data.pivot);
     }
-    if (data.mask && data.mask.geometry) {
-        data.mask.geometry.dispose();
-        data.mask.material.dispose();
+    if (data.topMesh) {
+        data.topMesh.geometry.dispose();
+        data.topMesh.material.dispose();
+    }
+    if (data.bottomMesh) {
+        data.bottomMesh.geometry.dispose();
+        data.bottomMesh.material.dispose();
     }
     moonsData.delete(moonId);
+    console.log(`moon ${moonId} removed`);
 }
 
 export function buildGUI(gui, settings) {
     settingsRef = settings;
-    
+
     const addMoonButton = {
         addMoon: () => {
             const newId = `moon_${Date.now()}`;
             const newMoon = {
                 id: newId,
-                radius: 1.5,
-                orbit_distance: 60,
-                cycle_days: 7,
-                light_intensity: 0.3,
-                color: '#ffffff',
-                mask_color: '#000000',
-                mask_darkness: 0.85,
-                orbit_direction: 1,
-                phase_offset: 0,
-                azimuth_offset: 0,
+                color: '#aaaaaa',
+                bottomColorOpacity: 0.5,
+                reflectCoef: 1.0,
+                orbit_distance: 50,
+                radius: 2.0,
+                tilt: 0,
+                orbit_offset: 0,
+                speed: 1.0,
+                spin: 0,
+                cycle_days: 1,
+                phase: 0,
                 visible: true
             };
-            
             settingsRef.moons.push(newMoon);
             createMoonVisuals(newMoon, worldStateRef.get('renderer.scene'));
-            updateWorldState();
             rebuildCurrentGUI();
         }
     };
-    
     gui.add(addMoonButton, 'addMoon').name('+ Add Moon');
 
     settingsRef.moons.forEach((moonConfig, index) => {
         const folder = gui.addFolder(moonConfig.id);
-        
         folder.add(moonConfig, 'visible').name('Visible').onChange(() => onSettingsChanged(settingsRef));
-        folder.add(moonConfig, 'radius', 0.1, 5.0).name('Radius').onChange(() => onSettingsChanged(settingsRef));
+        folder.addColor(moonConfig, 'color').name('Top Color').onChange(() => onSettingsChanged(settingsRef));
+        folder.add(moonConfig, 'bottomColorOpacity', 0, 1.0).name('Bottom Opacity').onChange(() => onSettingsChanged(settingsRef));
+        folder.add(moonConfig, 'reflectCoef', 0, 3.0).name('Reflect Coef').onChange(() => onSettingsChanged(settingsRef));
         folder.add(moonConfig, 'orbit_distance', 10, 200).name('Orbit Dist').onChange(() => onSettingsChanged(settingsRef));
-        folder.add(moonConfig, 'light_intensity', 0.0, 1.0).name('Light Intensity').onChange(() => onSettingsChanged(settingsRef));
-        folder.addColor(moonConfig, 'color').name('Moon Color').onChange(() => onSettingsChanged(settingsRef));
-        folder.addColor(moonConfig, 'mask_color').name('Mask Color').onChange(() => onSettingsChanged(settingsRef));
-        folder.add(moonConfig, 'mask_darkness', 0.0, 1.0).name('Mask Darkness').onChange(() => onSettingsChanged(settingsRef));
-        folder.add(moonConfig, 'phase_offset', 0, Math.PI * 2).name('Phase Offset').onChange(() => onSettingsChanged(settingsRef));
-        folder.add(moonConfig, 'azimuth_offset', 0, Math.PI * 2).name('Azimuth (rad)').onChange(() => onSettingsChanged(settingsRef));
-        
+        folder.add(moonConfig, 'radius', 0.1, 5.0).name('Radius').onChange(() => onSettingsChanged(settingsRef));
+        folder.add(moonConfig, 'tilt', -Math.PI, Math.PI).name('Axis Tilt (rad)').onChange(() => onSettingsChanged(settingsRef));
+        folder.add(moonConfig, 'orbit_offset', 0, Math.PI * 2).name('Orbit Offset (rad)').onChange(() => onSettingsChanged(settingsRef));
+        folder.add(moonConfig, 'speed', -2.0, 2.0).name('Speed (retrograde ok)').onChange(() => onSettingsChanged(settingsRef));
+        folder.add(moonConfig, 'cycle_days', 1, 30, 1).name('Cycle Days').onChange(() => onSettingsChanged(settingsRef));
+        folder.add(moonConfig, 'phase', 0, 31, 1).name('Phase').onChange((v) => {
+            const data = moonsData.get(moonConfig.id);
+            if (data) {
+                data.phase = v;
+                data.pivot.rotation.z = v * (Math.PI / 8);
+            }
+            onSettingsChanged(settingsRef);
+        });
+
         const removeMoonButton = {
             removeMoon: () => {
                 removeMoonVisuals(moonConfig.id);
                 settingsRef.moons.splice(index, 1);
-                updateWorldState();
                 rebuildCurrentGUI();
             }
         };
-        
         folder.add(removeMoonButton, 'removeMoon').name('✕ Remove');
     });
 }
@@ -155,180 +148,124 @@ function rebuildCurrentGUI() {
     }
 }
 
-function updateWorldState() {
-    const stateMoons = settingsRef.moons.map(config => ({
-        id: config.id,
-        phase: 0.0,
-        intensity: 0.0
-    }));
-    worldStateRef.set('moon.moons', stateMoons);
-}
-
-function updateAllMoons() {
+export function update(deltaTime) {
     if (!worldStateRef || !settingsRef || moonsData.size === 0) return;
 
     const time = worldStateRef.get('time');
     if (!time || time.day_progress === undefined || time.day === undefined) return;
 
-    const sunAngle = time.day_progress * Math.PI * 2;
     const sunMesh = worldStateRef.get('daynight.sunMesh');
-    
-    const sunPos = sunMesh ? sunMesh.position.clone() : new THREE.Vector3(0, 0, -100);
-    const sunColor = (sunMesh && sunMesh.material && sunMesh.material.color) 
-        ? sunMesh.material.color.clone() 
+    const sunColor = (sunMesh && sunMesh.material && sunMesh.material.color)
+        ? sunMesh.material.color
         : new THREE.Color(0xffffcc);
 
-    const observerPos = new THREE.Vector3(0, 0, 0);
-    const updatedMoonsState = [];
+    const totalDays = time.day + time.day_progress;
 
     moonsData.forEach((data, moonId) => {
-        const { mesh, pivot, mask, light, config } = data;
-        
+        const { pivot, topMesh, bottomMesh, config } = data;
         const isVisible = config.visible !== false;
-        mesh.visible = isVisible;
         pivot.visible = isVisible;
-        light.visible = isVisible;
 
-        const radius = config.orbit_distance || 100;
-        const direction = config.orbit_direction !== undefined ? config.orbit_direction : 1;
-        const offset = config.phase_offset !== undefined ? config.phase_offset : 0;
-        const azimuth = config.azimuth_offset || 0;
+        if (!isVisible) return;
 
-        const moonAngle = (sunAngle * direction) + offset;
+        const R = config.orbit_distance || 50;
+        const speed = config.speed || 1.0;
+        const angle = totalDays * 2 * Math.PI * speed + (config.orbit_offset || 0);
+        
+        const P_base = new THREE.Vector3(
+            R * Math.sin(angle),
+            0,
+            -R * Math.cos(angle)
+        );
 
-        const moonX = radius * Math.sin(moonAngle) * Math.cos(azimuth);
-        const moonY = radius * Math.sin(moonAngle) * Math.sin(azimuth);
-        const moonZ = -radius * Math.cos(moonAngle);
-        const moonPos = new THREE.Vector3(moonX, moonY, moonZ);
+        const tilt = config.tilt || 0;
+        const m = new THREE.Matrix4();
+        m.makeRotationZ(tilt);
+        const P = P_base.clone().applyMatrix4(m);
 
-        mesh.position.copy(moonPos);
-        pivot.position.copy(moonPos);
-        light.position.copy(moonPos);
+        pivot.position.copy(P);
 
-        const cycleDays = config.cycle_days || settingsRef.default_cycle_days || 7;
-        const moonPhase = (time.day % cycleDays) / cycleDays;
-        const phaseIntensity = 0.5 - 0.5 * Math.cos(moonPhase * 2 * Math.PI);
+        const moonColor = new THREE.Color(config.color || '#aaaaaa');
+        const reflectCoef = config.reflectCoef !== undefined ? config.reflectCoef : 1.0;
+        const finalColor = sunColor.clone().multiply(moonColor).multiplyScalar(reflectCoef);
+        topMesh.material.color.copy(finalColor);
 
-        updatedMoonsState.push({ id: moonId, phase: moonPhase, intensity: phaseIntensity });
+        const opacity = config.bottomColorOpacity !== undefined ? config.bottomColorOpacity : 0;
+        const bottomColor = finalColor.clone().multiplyScalar(1 - opacity);
+        bottomMesh.material.color.copy(bottomColor);
 
-        if (time.hour === 0 && time.minute === 0) {
-            eventBusRef.publish('MOON_PHASE_CHANGED', { moonId, phase: moonPhase, intensity: phaseIntensity });
-            if (settingsRef.debug_mode) {
-                console.log(`[MOON_PHASE_CHANGED] ${moonId}: Phase: ${moonPhase.toFixed(2)}, Intensity: ${phaseIntensity.toFixed(2)}`);
+        // Детекция полного цикла
+        const cyclesFloat = speed > 0 ? angle / (2 * Math.PI) : -angle / (2 * Math.PI);
+        const cyclesInt = Math.floor(cyclesFloat);
+
+        if (cyclesInt > data.prevCyclesInt) {
+            data.fullCyclesDone++;
+
+            const cycleDays = Math.max(1, config.cycle_days || 1);
+            if (data.fullCyclesDone % cycleDays === 0) {
+                data.phase++;
+                const newSpin = data.phase * (Math.PI / 8);
+                pivot.rotation.z = newSpin;
+                // Синхронизируем конфиг для GUI
+                config.phase = data.phase;
+                config.spin = newSpin;
+            }
+
+            const datetime = { day: time.day, day_progress: time.day_progress };
+            const report = { 
+                datetime, 
+                moonId, 
+                fullCyclesDone: data.fullCyclesDone, 
+                Phase: data.phase 
+            };
+            
+            console.log(`[MOON_CYCLE] ${JSON.stringify(report)}`);
+            if (eventBusRef) {
+                eventBusRef.publish('MOON_CYCLE_COMPLETED', report);
             }
         }
-
-        const isAboveHorizon = moonZ > 0;
-        const baseIntensity = config.light_intensity !== undefined ? config.light_intensity : (settingsRef.default_light_intensity || 0.3);
-        light.intensity = (isVisible && isAboveHorizon) ? baseIntensity * phaseIntensity : 0;
-
-        const moonBaseColor = new THREE.Color(config.color || '#aaaaff');
-        const mixedColor = sunColor.clone().multiply(moonBaseColor);
-        const finalColor = mixedColor.clone().multiplyScalar(phaseIntensity);
-        mesh.material.color.copy(finalColor);
-        light.color.copy(finalColor);
-
-        // === УПРОЩЁННАЯ ЛОГИКА "ДВУХ СИЛ" ===
-        
-        // Сила 1: Ориентация оси pivot к солнцу
-        const toSun = sunPos.clone().sub(moonPos); // От луны к солнцу
-        const toMoon = moonPos.clone().sub(observerPos); // От наблюдателя к луне
-        
-        // Угол между toMoon и toSun (определяет фазу)
-        const phaseAngle = toMoon.angleTo(toSun);
-        
-        // Ориентируем pivot так, чтобы его локальная +Z смотрела от луны к солнцу
-        const lookDir = toSun.clone().normalize();
-        const upDir = new THREE.Vector3(0, 0, 1); // Z-up
-        
-        let rightDir;
-        if (Math.abs(lookDir.z) > 0.99) {
-            rightDir = new THREE.Vector3(1, 0, 0);
-        } else {
-            rightDir = new THREE.Vector3().crossVectors(upDir, lookDir).normalize();
-        }
-        const localUpDir = new THREE.Vector3().crossVectors(lookDir, rightDir).normalize();
-
-        const m = new THREE.Matrix4();
-        m.makeBasis(rightDir, localUpDir, lookDir);
-        pivot.quaternion.setFromRotationMatrix(m);
-
-        // Сила 2: Вращение маски (фаза луны)
-        // phaseAngle: 0 = новолуние (солнце за луной), PI = полнолуние (солнце за наблюдателем)
-        // Поворот маски: от 0 (полностью закрыта) до PI (полностью открыта)
-        const maskRotation = phaseAngle - Math.PI; // Инвертируем, чтобы маска закрывала правильную сторону
-        
-        // Интерполяция для избежания скачков
-        const prevAngle = data.prevPhaseAngle || 0;
-        let angleDiff = maskRotation - prevAngle;
-        while (angleDiff > Math.PI) angleDiff -= 2 * Math.PI;
-        while (angleDiff < -Math.PI) angleDiff += 2 * Math.PI;
-        const interpolatedAngle = prevAngle + angleDiff * 1.0;
-        data.prevPhaseAngle = interpolatedAngle;
-
-        // Применяем через кватернион (вокруг локальной оси Z pivot)
-        const axis = new THREE.Vector3(0, 0, 1);
-        const quaternion = new THREE.Quaternion();
-        quaternion.setFromAxisAngle(axis, interpolatedAngle);
-        mask.quaternion.copy(quaternion);
+        data.prevCyclesInt = cyclesInt;
     });
-
-    worldStateRef.set('moon.moons', updatedMoonsState);
 }
 
 export function onSettingsChanged(newSettings) {
     settingsRef = newSettings;
     const moonsConfig = newSettings.moons || [];
-    
+
     moonsConfig.forEach(config => {
         const data = moonsData.get(config.id);
         if (!data) return;
 
-        if (config.radius && data.mesh.geometry) {
-            data.mesh.geometry.dispose();
-            data.mesh.geometry = new THREE.SphereGeometry(config.radius, 16, 16);
+        const R = config.radius || 2.0;
+        const segments = 32;
+        const phiSegments = 16;
+
+        if (config.radius && data.topMesh.geometry) {
+            data.topMesh.geometry.dispose();
+            data.topMesh.geometry = new THREE.SphereGeometry(R, segments, phiSegments, 0, Math.PI * 2, 0, Math.PI / 2);
             
-            if (data.mask && data.mask.geometry) {
-                data.mask.geometry.dispose();
-                const maskRadius = config.radius * 1.01;
-                data.mask.geometry = new THREE.SphereGeometry(maskRadius, 16, 16, 0, Math.PI, 0, Math.PI);
-            }
-        }
-        if (config.color && data.mesh.material) {
-            data.mesh.material.color.set(config.color);
-        }
-        if (config.mask_color !== undefined && config.mask_darkness !== undefined && data.mask && data.mask.material) {
-            const maskBaseColor = new THREE.Color(config.mask_color);
-            const maskColor = maskBaseColor.clone().multiplyScalar(config.mask_darkness);
-            data.mask.material.color.copy(maskColor);
+            data.bottomMesh.geometry.dispose();
+            data.bottomMesh.geometry = new THREE.SphereGeometry(R, segments, phiSegments, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
         }
     });
-    updateAllMoons();
 }
-
-export function update(deltaTime) {}
 
 export function destroy() {
     console.log('Moon module destroyed');
-    moonsData.forEach(data => {
-        if (data.light && data.light.parent) data.light.parent.remove(data.light);
-        if (data.mesh && data.mesh.parent) {
-            data.mesh.parent.remove(data.mesh);
-            data.mesh.geometry.dispose();
-            data.mesh.material.dispose();
-        }
+    moonsData.forEach((data, moonId) => {
         if (data.pivot && data.pivot.parent) {
             data.pivot.parent.remove(data.pivot);
         }
-        if (data.mask && data.mask.geometry) {
-            data.mask.geometry.dispose();
-            data.mask.material.dispose();
+        if (data.topMesh) {
+            data.topMesh.geometry.dispose();
+            data.topMesh.material.dispose();
+        }
+        if (data.bottomMesh) {
+            data.bottomMesh.geometry.dispose();
+            data.bottomMesh.material.dispose();
         }
     });
     moonsData.clear();
-    
-    eventUnsubscribers.forEach(u => u());
-    eventUnsubscribers = [];
     worldStateRef = null;
     eventBusRef = null;
     settingsRef = null;
