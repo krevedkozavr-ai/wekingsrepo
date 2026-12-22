@@ -35,6 +35,9 @@ export class ModuleManager {
             config.path = path;
             config.children = [];
 
+            // ✅ ЗАДАЧА 1: Сохраняем глубокую копию дефолтных настроек для функции Reset
+            config.default_settings = structuredClone(config.settings || {});
+
             if (config.children_folders && config.children_folders.length > 0) {
                 for (const childFolder of config.children_folders) {
                     const childPath = `${path}/${childFolder}`;

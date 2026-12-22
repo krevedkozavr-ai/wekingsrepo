@@ -1,10 +1,21 @@
-* { margin: 0; padding: 0; box-sizing: border-box; }
+/* ✅ ИСПРАВЛЕНО: добавлен селектор * */
+*, *::before, *::after {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden; /* ✅ убираем скроллеры body */
+}
 
 body {
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    overflow: hidden;
     background: #1a1a1a;
     color: #e0e0e0;
+    border: none; /* ✅ убираем белую обводку */
 }
 
 #canvas-container {
@@ -14,56 +25,182 @@ body {
     z-index: 1;
 }
 
-#ui-panel {
-    position: absolute;
-    top: 10px; right: 10px;
-    width: 300px;
-    max-height: 90vh;
-    overflow-y: auto;
-    background: rgba(30, 30, 30, 0.95);
-    border: 1px solid #444;
+/* ===== Сворачиваемая панель модулей ===== */
+.module-panel {
+    position: fixed;
+    top: 10px;
+    right: 10px;
+    width: 480px;
+    max-height: 92vh;
+    overflow: hidden;
+    background: rgba(20, 20, 20, 0.95);
+    border: 1px solid #333;
     border-radius: 8px;
-    padding: 15px;
-    z-index: 100;
-    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+    padding: 8px 10px;
+    z-index: 200;
+    transition: width 0.2s ease;
+    display: flex;
+    flex-direction: column;
 }
 
-#ui-panel h3 {
-    margin-bottom: 10px;
-    color: #4CAF50;
+.module-panel.collapsed {
+    width: auto;
+    overflow: visible;
+}
+
+.module-panel.collapsed .panel-body {
+    display: none;
+}
+
+.panel-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+/* Заголовок-переключатель */
+.panel-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+    user-select: none;
+    color: #6cf06c;
+    font-weight: 600;
+    padding: 4px 6px;
+    margin-bottom: 8px;
     border-bottom: 1px solid #444;
-    padding-bottom: 8px;
+    flex-shrink: 0;
 }
 
-.module-item { margin: 8px 0; padding: 8px; background: rgba(50, 50, 50, 0.5); border-radius: 4px; }
-.module-header { display: flex; align-items: center; gap: 8px; }
-.module-header input[type="checkbox"] { cursor: pointer; }
-.module-header label { flex: 1; cursor: pointer; font-size: 14px; }
+.panel-toggle:hover { color: #9dff9d; }
+
+.panel-arrow {
+    font-size: 12px;
+    transition: transform 0.2s ease;
+}
+
+.module-panel.collapsed .panel-arrow {
+    transform: rotate(-90deg);
+}
+
+/* Список модулей — скроллится внутри панели */
+#module-list {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    margin-right: 0;
+    padding-right: 4px;
+}
+
+/* ✅ Подложка модуля — СВЕТЛЕЕ для читаемости */
+.module-item {
+    margin: 6px 0;
+    padding: 6px 8px;
+    background: rgba(70, 70, 70, 0.7); /* ✅ было 50, стало 70 */
+    border-radius: 4px;
+    border: 1px solid rgba(100, 100, 100, 0.4);
+}
+
+/* ✅ Заголовок модуля — кнопки в ряд */
+.module-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 4px;
+    flex-wrap: nowrap; /* ✅ кнопки не переносятся */
+}
+
+/* ✅ Кнопки модуля — горизонтально */
 .module-header button {
-    background: #4CAF50; border: none; color: white;
-    padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 12px;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid #555;
+    background: #2a2a2a;
+    color: #fff;
+    cursor: pointer;
+    border-radius: 3px;
+    font-size: 13px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
-.module-header button:hover { background: #45a049; }
+
+.module-header button:hover {
+    background: #3a3a3a;
+}
+
+.module-header input[type="checkbox"] {
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.module-header label {
+    flex: 1;
+    cursor: pointer;
+    font-size: 14px;
+    color: #f0f0f0; /* ✅ ярче текст */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Вложенность */
 .module-children {
-    margin-left: 20px;
-    border-left: 2px solid #444;
-    padding-left: 10px;
+    margin-left: 10px;
+    border-left: 2px solid #555;
+    padding-left: 8px;
 }
+
+/* Controls — фиксированы внизу */
+.controls {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 0 0 0;
+    margin-top: auto;
+    flex-shrink: 0;
+    border-top: 1px solid #444;
+}
+
+.controls button {
+    width: 100%;
+    padding: 8px;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+#save-all-btn {
+    background: #4CAF50;
+    color: white;
+}
+
+#save-all-btn:hover { background: #45a049; }
 
 #apply-btn {
-    width: 100%; margin-top: 15px; padding: 10px;
-    background: #2196F3; border: none; color: white;
-    border-radius: 4px; cursor: pointer; font-size: 14px; font-weight: bold;
+    background: #2196F3;
+    color: white;
+    padding: 10px;
+    font-size: 14px;
 }
+
 #apply-btn:hover { background: #0b7dda; }
 
-.lil-gui {
-    --background-color: rgba(30, 30, 30, 0.95) !important;
-    --title-background-color: #4CAF50 !important;
-    --widget-color: #4CAF50 !important;
+#reset-all-btn {
+    background: #f44336;
+    color: white;
 }
 
-/* Lil-gui стилизация под темную тему прототипа */
+#reset-all-btn:hover { background: #da190b; }
+
+/* Lil-gui стилизация */
 .lil-gui {
     --background-color: rgba(30, 30, 30, 0.95) !important;
     --title-background-color: #4CAF50 !important;
@@ -79,26 +216,4 @@ body {
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     font-weight: bold;
     color: #ffffff !important;
-}
-
-/* Встроенный lil-gui внутри модуля */
-.moon-gui-container {
-    margin-top: 10px;
-    border-top: 1px solid #444;
-    padding-top: 10px;
-}
-
-.moon-gui-container .lil-gui {
-    position: static !important;
-    width: 100% !important;
-    max-width: 100% !important;
-}
-
-.moon-gui-container .lil-gui > .title {
-    display: none; /* Скрываем заголовок GUI, так как он уже есть в модуле */
-}
-
-.moon-gui-container .lil-gui .children {
-    max-height: 400px;
-    overflow-y: auto;
 }

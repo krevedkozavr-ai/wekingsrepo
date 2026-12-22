@@ -19,7 +19,13 @@
     <div id="ui-panel">
         <h3>Модули</h3>
         <div id="module-list"></div>
-        <button id="apply-btn">Apply</button>
+        <!-- В блоке управления модулями, рядом с кнопкой Apply -->
+		<div class="controls">
+			<!-- Кнопка Save пока визуальная/заглушка, будет активирована в Задаче 3 -->
+			<button id="save-all-btn" title="Сохранить в localStorage (Задача 3)">💾 Save</button>
+			<button id="apply-btn">Apply</button>
+			<button id="reset-all-btn">❌ Reset All</button>
+		</div>
     </div>
     <script type="module" src="main.js"></script>
 </body>
