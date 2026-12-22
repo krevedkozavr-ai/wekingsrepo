@@ -4,10 +4,6 @@
 
 ## Конфигурация (c_moon.json)
 
-Глобальные параметры:
-- `default_cycle_days`: длительность цикла по умолчанию (7)
-- `debug_mode`: включает панель `lil-gui` для интерактивной отладки (true)
-
 Параметры каждой луны (массив `moons`):
 - `id`: уникальный идентификатор (например, "moon_primary")
 - `color`: цвет верхней полусферы (hex, "#aaaaaa")
@@ -21,8 +17,8 @@
 - `cycle_days`: период смены фазы в оборотах (1..30) (1)
 - `phase`: текущая фаза, влияет на начальный spin (0..31) (0)
 - `spin`: производное от phase, начальный поворот (вычисляется автоматически)
+- `lookAtSun`: ориентация оси вращения на солнце (false)
 - `visible`: видимость луны (true/false)
-- `lookAtSun`: **планируется** — ориентация оси вращения на солнце (false)
 
 ## Механика
 
@@ -34,39 +30,44 @@ angle = totalDays * 2π * speed + orbit_offset
 P_base = R * (sin(angle), 0, -cos(angle))
 P = Rz(tilt) * P_base
 
-### Цвет
-- Верхняя полусфера: `sunColor * moonColor * reflectCoef`
-- Нижняя полусфера: `topColor * (1 - bottomColorOpacity)`
+### Двухполусферная модель
+Каждая луна состоит из двух полусфер в одном `pivot` (Object3D):
+- **topMesh**: верхняя полусфера, цвет = `sunColor * moonColor * reflectCoef`
+- **bottomMesh**: нижняя полусфера, цвет = `topColor * (1 - bottomColorOpacity)`
+- Геометрия полусфер повёрнута на 90° вокруг X, чтобы полюс смотрел вдоль локальной Z pivot'а.
 
-### Вращение (текущее, без LookAtSun)
+### Вращение (lookAtSun = false)
 Плавное вращение вокруг локальной оси Z pivot'а:
 omega = (π/8) / cycle_days [радиан в день]
 currentSpin += omega * deltaDays
 pivot.rotation.z = currentSpin
-
 Фаза инкрементируется при `fullCyclesDone % cycle_days == 0`.
 
-### Вращение (планируемое, с LookAtSun)
-При `lookAtSun = true`:
-- Pivot ориентируется так, чтобы локальная ось Z смотрела на солнце
-- `spin` и `phase` теряют визуальный смысл для однородных полусфер
-- Фаза определяется **геометрически**: угол между векторами "луна→наблюдатель" и "луна→солнце"
-- `tilt` влияет на roll (дополнительный поворот вокруг оси "луна-солнце")
+### Вращение (lookAtSun = true)
+- Pivot ориентируется так, чтобы локальная ось Z смотрела на солнце.
+- `tilt` работает как roll вокруг оси "луна-солнце".
+- Ориентация интерполируется через `slerp` (коэффициент 0.15) для плавного перехода без скачков.
+- Фаза определяется **геометрически**:
+V = normalize(observerPos - moonPos) // наблюдатель в (0,0,0)
+S = normalize(sunPos - moonPos)
+cosPhase = dot(V, S)
+geometricPhaseId = floor((cosPhase + 1) / 2 * 8) % 8 // 0..7
+- 0 = новолуние, 4 = полнолуние.
 
-**Ориентация pivot с учётом tilt:**
-1. Вычислить вектор `S = normalize(sunPos - moonPos)` — локальная Z
-2. Вычислить локальную Y: при tilt=0 это мировая Z (0,0,1), при tilt≠0 — наклонённая ось
-3. Локальная X = normalize(cross(Y, Z))
-4. Локальная Y = normalize(cross(Z, X))
-5. Построить матрицу из базиса [X, Y, Z]
-6. Применить дополнительный roll на `tilt` вокруг локальной Z
+### Архитектурное решение: позиция наблюдателя
+- Сейчас: `observerPos = (0,0,0)` (центр мира).
+- Заложена возможность переключения режима через `observer_mode`:
+  - `"center"`: фиксированный наблюдатель (текущий).
+  - `"camera_xy"`: проекция камеры на плоскость мира (для TPP/FPP, будущее).
 
-**Геометрическая фаза:**
-V = normalize(observerPos - moonPos) // вектор к наблюдателю
-S = normalize(sunPos - moonPos) // вектор к солнцу
-cosPhase = dot(V, S) // -1 = новолуние, 1 = полнолуние
-geometricPhase = (cosPhase + 1) / 2 // 0.0..1.0
-phaseId = floor(geometricPhase * 8) // 0..7 (8 фаз)
+### Цвет
+- Верхняя полусфера: `sunColor * moonColor * reflectCoef`
+- Нижняя полусфера: `topColor * (1 - bottomColorOpacity)`
+- Ночное освещение (DirectionalLight) удалено.
+
+### Мульти-поддержка
+- Каждая луна независима, имеет свой `pivot` и две полусферы.
+- Можно добавлять/удалять луны через GUI в реальном времени.
 
 ## GUI (lil-gui)
 При `debug_mode: true` создаётся интерактивная панель:
@@ -77,6 +78,7 @@ phaseId = floor(geometricPhase * 8) // 0..7 (8 фаз)
   - `Reflect Coef`, `Orbit Dist`, `Radius`: ползунки
   - `Axis Tilt`, `Orbit Offset`, `Speed`: ползунки
   - `Cycle Days`, `Phase`: ползунки (целые числа)
+  - `LookAt Sun`: чекбокс переключения режима
   - `✕ Remove`: кнопка удаления луны
 
 ## WorldState
@@ -88,7 +90,8 @@ phaseId = floor(geometricPhase * 8) // 0..7 (8 фаз)
 datetime: { day, day_progress },
 moonId: string,
 fullCyclesDone: int,
-Phase: int // при lookAtSun = false; при lookAtSun = true — geometricPhaseId (0..7)
+Phase: int, // при lookAtSun=false — счётчик фаз; при lookAtSun=true — geometricPhaseId (0..7)
+lookAtSun: bool
 }
 
 ## Связано
@@ -102,13 +105,16 @@ Phase: int // при lookAtSun = false; при lookAtSun = true — geometricPha
 ## Changelog
 
 ### v0.0.4 (2026-12-23) — **Полная переработка**
-- Удалена геометрическая маска фаз (шейдер, полусфера-маска, логика "двух сил")
+- Удалена геометрическая маска фаз (шейдер, полусфера-маска, логика "двух сил", DirectionalLight)
 - Заменена на двухполусферную модель: верхняя — цветная, нижняя — тёмная
 - Добавлено плавное вращение (Вариант B): `omega = (π/8) / cycle_days` радиан в день
 - Добавлены параметры `cycle_days` и `phase` для управления сменой фаз
-- Удалено ночное освещение (`light_intensity`, `DirectionalLight` от луны)
-- Событие `MOON_CYCLE_COMPLETED` теперь включает `Phase`
-- **Планируется**: параметр `lookAtSun` для геометрических фаз
+- Добавлен параметр `lookAtSun` для геометрических фаз (ось вращения направлена на солнце)
+- Реализован slerp для плавного перехода ориентации без скачков
+- Геометрия полусфер повёрнута на 90° для корректной работы LookAtSun
+- Событие `MOON_PHASE_CHANGED` заменено на `MOON_CYCLE_COMPLETED` с полем `Phase`
+- Заложена архитектура для переключения режима наблюдателя (`observer_mode`)
+- Удалены параметры: `mask_*`, `light_intensity`, `azimuth_offset`, `orbit_direction`
 
 ### v0.0.3 (2026-12-22)
 - Создан базовый подмодуль `m_moon` с визуализацией сферы и DirectionalLight

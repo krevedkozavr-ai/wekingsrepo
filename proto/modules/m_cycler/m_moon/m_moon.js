@@ -5,8 +5,10 @@ let worldStateRef = null;
 let eventBusRef = null;
 let settingsRef = null;
 
+const observerPos = new THREE.Vector3(0, 0, 0);
+
 export function init(worldState, eventBus, settings) {
-    console.log('Moon module initialized (phase-driven smooth spin)');
+    console.log('Moon module initialized (LookAtSun with slerp)');
     worldStateRef = worldState;
     eventBusRef = eventBus;
     settingsRef = settings;
@@ -33,18 +35,22 @@ function createMoonVisuals(config, scene) {
     const pivot = new THREE.Object3D();
     scene.add(pivot);
 
+    // Верхняя полусфера: полюс направлен вдоль локальной Z (поворот на 90° вокруг X)
     const topGeo = new THREE.SphereGeometry(R, segments, phiSegments, 0, Math.PI * 2, 0, Math.PI / 2);
     const topMaterial = new THREE.MeshBasicMaterial({
         color: new THREE.Color(config.color || '#aaaaaa')
     });
     const topMesh = new THREE.Mesh(topGeo, topMaterial);
+    topMesh.rotation.x = Math.PI / 2; // Полюс теперь смотрит вдоль +Z
     pivot.add(topMesh);
 
+    // Нижняя полусфера: полюс направлен вдоль локальной -Z
     const bottomGeo = new THREE.SphereGeometry(R, segments, phiSegments, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
     const bottomMaterial = new THREE.MeshBasicMaterial({
         color: new THREE.Color(0, 0, 0)
     });
     const bottomMesh = new THREE.Mesh(bottomGeo, bottomMaterial);
+    bottomMesh.rotation.x = Math.PI / 2; // Полюс теперь смотрит вдоль +Z (но геометрия начинается с π/2, так что это -Z)
     pivot.add(bottomMesh);
 
     const initialSpin = (config.phase || 0) * (Math.PI / 8);
@@ -59,9 +65,11 @@ function createMoonVisuals(config, scene) {
         currentSpin: initialSpin,
         fullCyclesDone: 0,
         prevCyclesInt: 0,
-        prevTotalDays: 0
+        prevTotalDays: 0,
+        targetQuaternion: new THREE.Quaternion(),
+        currentQuaternion: new THREE.Quaternion()
     });
-    console.log(`moon ${config.id} created (phase=${config.phase || 0}, spin=${initialSpin.toFixed(3)})`);
+    console.log(`moon ${config.id} created (phase=${config.phase || 0}, lookAtSun=${config.lookAtSun || false})`);
 }
 
 function removeMoonVisuals(moonId) {
@@ -102,6 +110,7 @@ export function buildGUI(gui, settings) {
                 spin: 0,
                 cycle_days: 1,
                 phase: 0,
+                lookAtSun: false,
                 visible: true
             };
             settingsRef.moons.push(newMoon);
@@ -125,13 +134,14 @@ export function buildGUI(gui, settings) {
         folder.add(moonConfig, 'cycle_days', 1, 30, 1).name('Cycle Days').onChange(() => onSettingsChanged(settingsRef));
         folder.add(moonConfig, 'phase', 0, 31, 1).name('Phase').onChange((v) => {
             const data = moonsData.get(moonConfig.id);
-            if (data) {
+            if (data && !moonConfig.lookAtSun) {
                 data.phase = v;
                 data.currentSpin = v * (Math.PI / 8);
                 data.pivot.rotation.z = data.currentSpin;
             }
             onSettingsChanged(settingsRef);
         });
+        folder.add(moonConfig, 'lookAtSun').name('LookAt Sun').onChange(() => onSettingsChanged(settingsRef));
 
         const removeMoonButton = {
             removeMoon: () => {
@@ -150,6 +160,43 @@ function rebuildCurrentGUI() {
     }
 }
 
+function buildLookAtMatrix(moonPos, sunPos, tilt) {
+    const Z = new THREE.Vector3().subVectors(sunPos, moonPos).normalize();
+    
+    let up = new THREE.Vector3(0, 0, 1);
+    if (Math.abs(Z.dot(up)) > 0.99) {
+        up.set(0, 1, 0);
+    }
+    
+    const X = new THREE.Vector3().crossVectors(up, Z).normalize();
+    const Y = new THREE.Vector3().crossVectors(Z, X).normalize();
+    
+    const cosT = Math.cos(tilt);
+    const sinT = Math.sin(tilt);
+    const X_rot = new THREE.Vector3(
+        X.x * cosT + Y.x * sinT,
+        X.y * cosT + Y.y * sinT,
+        X.z * cosT + Y.z * sinT
+    );
+    const Y_rot = new THREE.Vector3(
+        Y.x * cosT - X.x * sinT,
+        Y.y * cosT - X.y * sinT,
+        Y.z * cosT - X.z * sinT
+    );
+    
+    const m = new THREE.Matrix4();
+    m.makeBasis(X_rot, Y_rot, Z);
+    return m;
+}
+
+function computeGeometricPhase(moonPos, sunPos) {
+    const V = new THREE.Vector3().subVectors(observerPos, moonPos).normalize();
+    const S = new THREE.Vector3().subVectors(sunPos, moonPos).normalize();
+    const cosPhase = V.dot(S);
+    const geometricPhase = (cosPhase + 1) / 2;
+    return Math.floor(geometricPhase * 8) % 8;
+}
+
 export function update(deltaTime) {
     if (!worldStateRef || !settingsRef || moonsData.size === 0) return;
 
@@ -157,6 +204,7 @@ export function update(deltaTime) {
     if (!time || time.day_progress === undefined || time.day === undefined) return;
 
     const sunMesh = worldStateRef.get('daynight.sunMesh');
+    const sunPos = sunMesh ? sunMesh.position.clone() : new THREE.Vector3(0, 0, -100);
     const sunColor = (sunMesh && sunMesh.material && sunMesh.material.color)
         ? sunMesh.material.color
         : new THREE.Color(0xffffcc);
@@ -196,12 +244,23 @@ export function update(deltaTime) {
         const bottomColor = finalColor.clone().multiplyScalar(1 - opacity);
         bottomMesh.material.color.copy(bottomColor);
 
-        // Плавное вращение (Вариант B): omega = (π/8) / cycle_days радиан в день
-        const cycleDays = Math.max(1, config.cycle_days || 1);
-        const omega = (Math.PI / 8) / cycleDays;
-        const deltaDays = totalDays - data.prevTotalDays;
-        data.currentSpin += omega * deltaDays;
-        pivot.rotation.z = data.currentSpin;
+        const lookAtSun = config.lookAtSun || false;
+
+        if (lookAtSun) {
+            // Вычисляем целевой кватернион
+            const lookAtMatrix = buildLookAtMatrix(P, sunPos, tilt);
+            data.targetQuaternion.setFromRotationMatrix(lookAtMatrix);
+            
+            // Slerp для плавного перехода (коэффициент 0.15 = быстрый, но плавный поворот)
+            pivot.quaternion.slerp(data.targetQuaternion, 0.15);
+        } else {
+            // Плавное вращение (Вариант B): omega = (π/8) / cycle_days радиан в день
+            const cycleDays = Math.max(1, config.cycle_days || 1);
+            const omega = (Math.PI / 8) / cycleDays;
+            const deltaDays = totalDays - data.prevTotalDays;
+            data.currentSpin += omega * deltaDays;
+            pivot.rotation.z = data.currentSpin;
+        }
         data.prevTotalDays = totalDays;
 
         // Детекция полного цикла
@@ -210,16 +269,24 @@ export function update(deltaTime) {
 
         if (cyclesInt > data.prevCyclesInt) {
             data.fullCyclesDone++;
-            data.phase++;
-            config.phase = data.phase;
-            config.spin = data.currentSpin;
+            
+            let reportedPhase;
+            if (lookAtSun) {
+                reportedPhase = computeGeometricPhase(P, sunPos);
+            } else {
+                data.phase++;
+                config.phase = data.phase;
+                config.spin = data.currentSpin;
+                reportedPhase = data.phase;
+            }
 
             const datetime = { day: time.day, day_progress: time.day_progress };
             const report = { 
                 datetime, 
                 moonId, 
                 fullCyclesDone: data.fullCyclesDone, 
-                Phase: data.phase 
+                Phase: reportedPhase,
+                lookAtSun: lookAtSun
             };
             
             console.log(`[MOON_CYCLE] ${JSON.stringify(report)}`);
