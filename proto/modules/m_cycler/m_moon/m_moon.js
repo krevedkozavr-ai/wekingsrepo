@@ -6,7 +6,7 @@ let eventBusRef = null;
 let settingsRef = null;
 
 export function init(worldState, eventBus, settings) {
-    console.log('Moon module initialized (phase-driven spin)');
+    console.log('Moon module initialized (phase-driven smooth spin)');
     worldStateRef = worldState;
     eventBusRef = eventBus;
     settingsRef = settings;
@@ -48,6 +48,7 @@ function createMoonVisuals(config, scene) {
     pivot.add(bottomMesh);
 
     const initialSpin = (config.phase || 0) * (Math.PI / 8);
+    pivot.rotation.z = initialSpin;
 
     moonsData.set(config.id, {
         pivot,
@@ -55,11 +56,11 @@ function createMoonVisuals(config, scene) {
         bottomMesh,
         config,
         phase: config.phase || 0,
+        currentSpin: initialSpin,
         fullCyclesDone: 0,
-        prevCyclesInt: 0
+        prevCyclesInt: 0,
+        prevTotalDays: 0
     });
-
-    pivot.rotation.z = initialSpin;
     console.log(`moon ${config.id} created (phase=${config.phase || 0}, spin=${initialSpin.toFixed(3)})`);
 }
 
@@ -126,7 +127,8 @@ export function buildGUI(gui, settings) {
             const data = moonsData.get(moonConfig.id);
             if (data) {
                 data.phase = v;
-                data.pivot.rotation.z = v * (Math.PI / 8);
+                data.currentSpin = v * (Math.PI / 8);
+                data.pivot.rotation.z = data.currentSpin;
             }
             onSettingsChanged(settingsRef);
         });
@@ -194,22 +196,23 @@ export function update(deltaTime) {
         const bottomColor = finalColor.clone().multiplyScalar(1 - opacity);
         bottomMesh.material.color.copy(bottomColor);
 
+        // Плавное вращение (Вариант B): omega = (π/8) / cycle_days радиан в день
+        const cycleDays = Math.max(1, config.cycle_days || 1);
+        const omega = (Math.PI / 8) / cycleDays;
+        const deltaDays = totalDays - data.prevTotalDays;
+        data.currentSpin += omega * deltaDays;
+        pivot.rotation.z = data.currentSpin;
+        data.prevTotalDays = totalDays;
+
         // Детекция полного цикла
         const cyclesFloat = speed > 0 ? angle / (2 * Math.PI) : -angle / (2 * Math.PI);
         const cyclesInt = Math.floor(cyclesFloat);
 
         if (cyclesInt > data.prevCyclesInt) {
             data.fullCyclesDone++;
-
-            const cycleDays = Math.max(1, config.cycle_days || 1);
-            if (data.fullCyclesDone % cycleDays === 0) {
-                data.phase++;
-                const newSpin = data.phase * (Math.PI / 8);
-                pivot.rotation.z = newSpin;
-                // Синхронизируем конфиг для GUI
-                config.phase = data.phase;
-                config.spin = newSpin;
-            }
+            data.phase++;
+            config.phase = data.phase;
+            config.spin = data.currentSpin;
 
             const datetime = { day: time.day, day_progress: time.day_progress };
             const report = { 
