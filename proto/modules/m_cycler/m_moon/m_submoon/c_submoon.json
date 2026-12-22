@@ -1,0 +1,8 @@
+{
+  "id": "m_submoon",
+  "name": "Спутники лун",
+  "entry": "m_submoon.js",
+  "active_by_default": true,
+  "children_folders": [],
+  "settings": {}
+}

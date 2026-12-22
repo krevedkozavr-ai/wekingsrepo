@@ -13,6 +13,9 @@ export function init(worldState, eventBus, settings) {
     eventBusRef = eventBus;
     settingsRef = settings;
 
+    // Записываем настройки в WorldState для m_submoon
+    worldState.set('m_moon.settings', settings);
+
     const scene = worldState.get('renderer.scene');
     if (!scene) {
         console.error('Scene not found! Make sure m_renderer is activated first.');
@@ -35,22 +38,20 @@ function createMoonVisuals(config, scene) {
     const pivot = new THREE.Object3D();
     scene.add(pivot);
 
-    // Верхняя полусфера: полюс направлен вдоль локальной Z (поворот на 90° вокруг X)
     const topGeo = new THREE.SphereGeometry(R, segments, phiSegments, 0, Math.PI * 2, 0, Math.PI / 2);
     const topMaterial = new THREE.MeshBasicMaterial({
         color: new THREE.Color(config.color || '#aaaaaa')
     });
     const topMesh = new THREE.Mesh(topGeo, topMaterial);
-    topMesh.rotation.x = Math.PI / 2; // Полюс теперь смотрит вдоль +Z
+    topMesh.rotation.x = Math.PI / 2;
     pivot.add(topMesh);
 
-    // Нижняя полусфера: полюс направлен вдоль локальной -Z
     const bottomGeo = new THREE.SphereGeometry(R, segments, phiSegments, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
     const bottomMaterial = new THREE.MeshBasicMaterial({
         color: new THREE.Color(0, 0, 0)
     });
     const bottomMesh = new THREE.Mesh(bottomGeo, bottomMaterial);
-    bottomMesh.rotation.x = Math.PI / 2; // Полюс теперь смотрит вдоль +Z (но геометрия начинается с π/2, так что это -Z)
+    bottomMesh.rotation.x = Math.PI / 2;
     pivot.add(bottomMesh);
 
     const initialSpin = (config.phase || 0) * (Math.PI / 8);
@@ -111,6 +112,7 @@ export function buildGUI(gui, settings) {
                 cycle_days: 1,
                 phase: 0,
                 lookAtSun: false,
+                submoons: [],
                 visible: true
             };
             settingsRef.moons.push(newMoon);
@@ -130,7 +132,7 @@ export function buildGUI(gui, settings) {
         folder.add(moonConfig, 'radius', 0.1, 5.0).name('Radius').onChange(() => onSettingsChanged(settingsRef));
         folder.add(moonConfig, 'tilt', -Math.PI, Math.PI).name('Axis Tilt (rad)').onChange(() => onSettingsChanged(settingsRef));
         folder.add(moonConfig, 'orbit_offset', 0, Math.PI * 2).name('Orbit Offset (rad)').onChange(() => onSettingsChanged(settingsRef));
-        folder.add(moonConfig, 'speed', -2.0, 2.0).name('Speed (retrograde ok)').onChange(() => onSettingsChanged(settingsRef));
+        folder.add(moonConfig, 'speed', -10.0, 10.0).name('Speed (any number)').onChange(() => onSettingsChanged(settingsRef));
         folder.add(moonConfig, 'cycle_days', 1, 30, 1).name('Cycle Days').onChange(() => onSettingsChanged(settingsRef));
         folder.add(moonConfig, 'phase', 0, 31, 1).name('Phase').onChange((v) => {
             const data = moonsData.get(moonConfig.id);
@@ -235,6 +237,9 @@ export function update(deltaTime) {
 
         pivot.position.copy(P);
 
+        // Записываем позицию в WorldState для m_submoon
+        worldStateRef.set(`moon.positions.${moonId}`, { x: P.x, y: P.y, z: P.z });
+
         const moonColor = new THREE.Color(config.color || '#aaaaaa');
         const reflectCoef = config.reflectCoef !== undefined ? config.reflectCoef : 1.0;
         const finalColor = sunColor.clone().multiply(moonColor).multiplyScalar(reflectCoef);
@@ -247,14 +252,10 @@ export function update(deltaTime) {
         const lookAtSun = config.lookAtSun || false;
 
         if (lookAtSun) {
-            // Вычисляем целевой кватернион
             const lookAtMatrix = buildLookAtMatrix(P, sunPos, tilt);
             data.targetQuaternion.setFromRotationMatrix(lookAtMatrix);
-            
-            // Slerp для плавного перехода (коэффициент 0.15 = быстрый, но плавный поворот)
             pivot.quaternion.slerp(data.targetQuaternion, 0.15);
         } else {
-            // Плавное вращение (Вариант B): omega = (π/8) / cycle_days радиан в день
             const cycleDays = Math.max(1, config.cycle_days || 1);
             const omega = (Math.PI / 8) / cycleDays;
             const deltaDays = totalDays - data.prevTotalDays;
@@ -263,7 +264,6 @@ export function update(deltaTime) {
         }
         data.prevTotalDays = totalDays;
 
-        // Детекция полного цикла
         const cyclesFloat = speed > 0 ? angle / (2 * Math.PI) : -angle / (2 * Math.PI);
         const cyclesInt = Math.floor(cyclesFloat);
 
@@ -300,6 +300,10 @@ export function update(deltaTime) {
 
 export function onSettingsChanged(newSettings) {
     settingsRef = newSettings;
+    
+    // Обновляем настройки в WorldState для m_submoon
+    worldStateRef.set('m_moon.settings', newSettings);
+    
     const moonsConfig = newSettings.moons || [];
 
     moonsConfig.forEach(config => {

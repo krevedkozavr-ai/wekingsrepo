@@ -3,7 +3,7 @@
   "name": "Луны (LookAtSun with slerp)",
   "entry": "m_moon.js",
   "active_by_default": true,
-  "children_folders": [],
+  "children_folders": ["m_submoon"],
   "settings": {
     "moons": [
       {
@@ -17,9 +17,21 @@
         "orbit_offset": 3.14159,
         "speed": 1.0,
         "spin": 0,
-        "cycle_days": 2,
+        "cycle_days": 7,
         "phase": 0,
         "lookAtSun": false,
+        "submoons": [
+          {
+            "id": "submoon_1",
+            "color": "#cccccc",
+            "bottomColorOpacity": 0.5,
+            "orbit_distance": 10,
+            "radius": 0.5,
+            "tilt": 0,
+            "speed": 2.0,
+            "orbit_offset": 0
+          }
+        ],
         "visible": true
       },
       {
@@ -33,9 +45,10 @@
         "orbit_offset": 0.785,
         "speed": 1.0,
         "spin": 1.5708,
-        "cycle_days": 1,
+        "cycle_days": 7,
         "phase": 2,
         "lookAtSun": true,
+        "submoons": [],
         "visible": true
       }
     ]
