@@ -1,4 +1,3 @@
-/* ✅ ИСПРАВЛЕНО: добавлен селектор * */
 *, *::before, *::after {
     margin: 0;
     padding: 0;
@@ -8,14 +7,14 @@
 html, body {
     width: 100%;
     height: 100%;
-    overflow: hidden; /* ✅ убираем скроллеры body */
+    overflow: hidden;
 }
 
 body {
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     background: #1a1a1a;
     color: #e0e0e0;
-    border: none; /* ✅ убираем белую обводку */
+    border: none;
 }
 
 #canvas-container {
@@ -25,7 +24,6 @@ body {
     z-index: 1;
 }
 
-/* ===== Сворачиваемая панель модулей ===== */
 .module-panel {
     position: fixed;
     top: 10px;
@@ -59,7 +57,6 @@ body {
     min-height: 0;
 }
 
-/* Заголовок-переключатель */
 .panel-toggle {
     display: flex;
     align-items: center;
@@ -75,7 +72,9 @@ body {
     flex-shrink: 0;
 }
 
-.panel-toggle:hover { color: #9dff9d; }
+.panel-toggle:hover {
+    color: #9dff9d;
+}
 
 .panel-arrow {
     font-size: 12px;
@@ -86,7 +85,6 @@ body {
     transform: rotate(-90deg);
 }
 
-/* Список модулей — скроллится внутри панели */
 #module-list {
     flex: 1;
     overflow-y: auto;
@@ -95,25 +93,22 @@ body {
     padding-right: 4px;
 }
 
-/* ✅ Подложка модуля — СВЕТЛЕЕ для читаемости */
 .module-item {
     margin: 6px 0;
     padding: 6px 8px;
-    background: rgba(70, 70, 70, 0.7); /* ✅ было 50, стало 70 */
+    background: rgba(70, 70, 70, 0.7);
     border-radius: 4px;
     border: 1px solid rgba(100, 100, 100, 0.4);
 }
 
-/* ✅ Заголовок модуля — кнопки в ряд */
 .module-header {
     display: flex;
     align-items: center;
     gap: 6px;
     padding: 2px 4px;
-    flex-wrap: nowrap; /* ✅ кнопки не переносятся */
+    flex-wrap: nowrap;
 }
 
-/* ✅ Кнопки модуля — горизонтально */
 .module-header button {
     width: 26px;
     height: 26px;
@@ -143,23 +138,21 @@ body {
     flex: 1;
     cursor: pointer;
     font-size: 14px;
-    color: #f0f0f0; /* ✅ ярче текст */
+    color: #f0f0f0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
-/* Вложенность */
 .module-children {
     margin-left: 10px;
     border-left: 2px solid #555;
     padding-left: 8px;
 }
 
-/* Controls — фиксированы внизу */
 .controls {
     display: flex;
-    flex-direction: row;        /* ✅ в ряд */
+    flex-direction: row;
     align-items: stretch;
     gap: 6px;
     padding: 10px 0 0 0;
@@ -167,6 +160,7 @@ body {
     flex-shrink: 0;
     border-top: 1px solid #444;
 }
+
 .controls button {
     padding: 8px 12px;
     border: none;
@@ -174,18 +168,64 @@ body {
     cursor: pointer;
     font-size: 13px;
     font-weight: 600;
-    flex: 0 0 auto;             /* ✅ фикс. ширина для ❌ и 💾 */
+    flex: 0 0 auto;
 }
-/* порядок визуально: ❌ (reset) | Apply | 💾 (save) */
-#reset-all-btn { order: 1; background: #f44336; color: #fff; }
-#reset-all-btn:hover { background: #da190b; }
-#apply-btn     { order: 2; flex: 1 1 auto; padding: 10px; font-size: 14px;
-                 background: #2196F3; color: #fff; }   /* ✅ тянется по центру */
-#apply-btn:hover { background: #0b7dda; }
-#save-all-btn  { order: 3; background: #4CAF50; color: #fff; }
-#save-all-btn:hover { background: #45a049; }
 
-/* Lil-gui стилизация */
+#reset-all-btn {
+    order: 1;
+    background: #8b0000;
+    color: #fff;
+}
+
+#reset-all-btn:hover {
+    background: #a00000;
+}
+
+#apply-btn {
+    order: 2;
+    flex: 1 1 auto;
+    padding: 10px;
+    font-size: 14px;
+    background: #2196F3;
+    color: #fff;
+}
+
+#apply-btn:hover {
+    background: #0b7dda;
+}
+
+#save-all-btn {
+    order: 3;
+    background: #4CAF50;
+    color: #fff;
+}
+
+#save-all-btn:hover {
+    background: #45a049;
+}
+
+#export-btn {
+    order: 4;
+    background: #2a2a2a;
+    color: #fff;
+    border: 1px solid #555;
+}
+
+#export-btn:hover {
+    background: #3a3a3a;
+}
+
+#import-btn {
+    order: 5;
+    background: #2a2a2a;
+    color: #fff;
+    border: 1px solid #555;
+}
+
+#import-btn:hover {
+    background: #3a3a3a;
+}
+
 .lil-gui {
     --background-color: rgba(30, 30, 30, 0.95) !important;
     --title-background-color: #4CAF50 !important;
@@ -194,7 +234,7 @@ body {
     --focus-color: #3d8b40 !important;
     --number-color: #2cc9ff !important;
     --string-color: #a2ff00 !important;
-    z-index: 101 !important;
+    z-index: 300 !important;
 }
 
 .lil-gui .title {

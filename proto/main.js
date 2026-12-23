@@ -11,9 +11,10 @@ let moduleTree = [];
 let pendingChanges = new Map();
 let currentGui = null;
 let currentModuleForGUI = null;
-let currentSettingsCopy = null; // Буфер для настроек текущего открытого модуля
+let currentSettingsCopy = null;
 
-// Экспортируем для доступа из модулей (m_moon.rebuildCurrentGUI)
+const STORAGE_KEY = 'lootcrafter_settings_v1';
+
 window.openModuleSettings = openModuleSettings;
 Object.defineProperty(window, 'currentModuleForGUI', {
     get: () => currentModuleForGUI,
@@ -25,6 +26,7 @@ async function initModuleTree() {
     if (rootConfig) {
         moduleTree = rootConfig.children || [rootConfig];
         syncActiveFlags(moduleTree);
+        loadFromLocalStorage(); // ✅ З3: применяем сохранённое поверх дефолтов ДО активации
         renderModuleList();
         await autoActivateModules(moduleTree, true);
     } else {
@@ -120,8 +122,7 @@ function openModuleSettings(module, options = {}) {
     }
 
     currentModuleForGUI = module;
-    
-    // ✅ Q3: флаг reuseBuffer для m_moon
+
     if (options.reuseBuffer) {
         currentSettingsCopy = worldState.get('m_moon.settings');
     } else {
@@ -257,9 +258,9 @@ async function syncModuleActivation(module, parentActive, changedSettings) {
                 await moduleManager.deactivateModule(module.id);
                 await moduleManager.activateModule(module);
             } else if (!data.instance.buildGUI) {
-				console.info(`ℹ️ ${module.id}: модуль не имеет механизмов реакции на Apply (onSettingsChanged/buildGUI/recreate_on_apply). Изменения применятся только при следующей активации.`);
-												}
-			}
+                console.info(`ℹ️ ${module.id}: модуль не имеет механизмов реакции на Apply (onSettingsChanged/buildGUI/recreate_on_apply). Изменения применятся только при следующей активации.`);
+            }
+        }
     } else {
         if (data) await moduleManager.deactivateModule(module.id);
     }
@@ -282,6 +283,7 @@ function resetAllSettings() {
     }
 
     resetModuleDefaults(moduleTree);
+    localStorage.removeItem(STORAGE_KEY); // ✅ З3: очищаем хранилище
     pendingChanges.clear();
 
     if (currentGui) {
@@ -302,6 +304,113 @@ function findModuleInTree(modules, moduleId) {
         }
     }
     return null;
+}
+
+// ========== ЗАДАЧА 3: Сохранение настроек ==========
+
+function serializeSettings() {
+    const modules = [];
+    function walk(list) {
+        list.forEach(m => {
+            modules.push({
+                id: m.id,
+                active: !!m.active,
+                settings: structuredClone(m.settings || {})
+            });
+            if (m.children) walk(m.children);
+        });
+    }
+    walk(moduleTree);
+    return { version: 'v1', timestamp: new Date().toISOString(), modules };
+}
+
+function applyImportedSettings(data, applyLive = false) {
+    if (!data || !Array.isArray(data.modules)) {
+        console.error('❌ Неверный формат настроек');
+        return;
+    }
+
+    function walk(list) {
+        list.forEach(m => {
+            const imp = data.modules.find(x => x.id === m.id);
+            if (imp) {
+                m.settings = structuredClone(imp.settings || {});
+                if (typeof imp.active === 'boolean') m.active = imp.active;
+                if (applyLive) {
+                    const md = moduleManager.activeModules.get(m.id);
+                    if (md && md.instance.onSettingsChanged) {
+                        md.instance.onSettingsChanged(m.settings);
+                    }
+                }
+            }
+            if (m.children) walk(m.children);
+        });
+    }
+    walk(moduleTree);
+}
+
+function loadFromLocalStorage() {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (!stored) {
+        console.log('📭 Сохранённых настроек нет, используем дефолты из c_*.json');
+        return false;
+    }
+
+    try {
+        const data = JSON.parse(stored);
+        if (data.version !== 'v1') {
+            console.warn('⚠️ Версия настроек не v1 — игнорирую');
+            return false;
+        }
+        applyImportedSettings(data, false);
+        console.log('📥 Настройки загружены из localStorage');
+        return true;
+    } catch (e) {
+        console.error('❌ Ошибка парсинга localStorage:', e);
+        return false;
+    }
+}
+
+function saveToLocalStorage() {
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeSettings()));
+        console.log('💾 Настройки сохранены в localStorage');
+    } catch (e) {
+        console.error('❌ Не удалось сохранить:', e);
+        alert('Не удалось сохранить: хранилище переполнено или недоступно.');
+    }
+}
+
+function exportToFile() {
+    const data = serializeSettings();
+    const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `lootcrafter_settings_${ts}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    console.log('📤 Экспортировано:', a.download);
+}
+
+function importFromFile(file) {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        try {
+            const data = JSON.parse(e.target.result);
+            applyImportedSettings(data, true);
+            renderModuleList();
+            if (currentGui) {
+                currentGui.destroy();
+                currentGui = null;
+            }
+            console.log('📥 Настройки импортированы из файла');
+        } catch (err) {
+            console.error('❌ Ошибка импорта:', err);
+        }
+    };
+    reader.readAsText(file);
 }
 
 function setupModulePanelCollapse() {
@@ -367,8 +476,25 @@ async function main() {
 
     const saveAllBtn = document.getElementById('save-all-btn');
     if (saveAllBtn) {
-        saveAllBtn.addEventListener('click', () => {
-            console.log('💾 Save: будет реализовано в Задаче 3');
+        saveAllBtn.addEventListener('click', saveToLocalStorage);
+    }
+
+    const exportBtn = document.getElementById('export-btn');
+    if (exportBtn) {
+        exportBtn.addEventListener('click', exportToFile);
+    }
+
+    const importBtn = document.getElementById('import-btn');
+    if (importBtn) {
+        importBtn.addEventListener('click', () => {
+            const inp = document.createElement('input');
+            inp.type = 'file';
+            inp.accept = '.json';
+            inp.onchange = (e) => {
+                const f = e.target.files[0];
+                if (f) importFromFile(f);
+            };
+            inp.click();
         });
     }
 
