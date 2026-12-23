@@ -2,7 +2,9 @@
   "id": "m_voxel_renderer",
   "name": "Рендер вершин (Поверхности)",
   "entry": "m_voxel_renderer.js",
-  "active_by_default": false,
+  "active_by_default": true,
   "children_folders": [],
-  "settings": {}
+  "settings": {
+    "range": 2
+  }
 }

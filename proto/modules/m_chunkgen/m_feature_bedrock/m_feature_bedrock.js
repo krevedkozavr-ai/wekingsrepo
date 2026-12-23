@@ -1,21 +1,27 @@
-import { getLocalIndex } from '../m_chunkgen.js';
+import { getChunkNodes } from '../m_chunkgen.js';
 
 let eventUnsubscribers = [];
 let processedChunks = new Set();
-const CHUNK_SIZE = 10;
 
-function applyBedrockLayer(chunk, settings) {
+function applyBedrockLayer(chunk, settings, worldState) {
     const layerHeight = settings.layer_height || 1;
     const blockId = settings.block_id || 1;
+    const setNode = worldState.get('world.setNode');
     
-    for (let lz = 0; lz < layerHeight; lz++) {
-        for (let ly = 0; ly < CHUNK_SIZE; ly++) {
-            for (let lx = 0; lx < CHUNK_SIZE; lx++) {
-                const index = getLocalIndex(lx, ly, lz);
-                chunk.data[index] = blockId;
-            }
-        }
+    if (!setNode) {
+        console.warn('setNode not available yet, skipping bedrock for chunk', chunk.cx, chunk.cy);
+        return;
     }
+    
+    // Получаем все узлы чанка
+    const nodes = getChunkNodes(chunk.cx, chunk.cy);
+    
+    // Применяем бедрок только к узлам на нижней границе мира (z = 0..layerHeight-1)
+    nodes.forEach(node => {
+        if (node.z < layerHeight) {
+            setNode(node.x, node.y, node.z, blockId);
+        }
+    });
 }
 
 export function init(worldState, eventBus, settings) {
@@ -27,18 +33,19 @@ export function init(worldState, eventBus, settings) {
         
         if (processedChunks.has(chunkKey)) return;
         
-        applyBedrockLayer(chunk, settings);
+        applyBedrockLayer(chunk, settings, worldState);
         processedChunks.add(chunkKey);
         console.log('Bedrock applied to chunk:', chunkKey);
     });
     
     eventUnsubscribers.push(unsub);
     
+    // Применяем бедрок к уже существующим чанкам (защита от порядка загрузки)
     const existingChunks = worldState.get('world.chunks');
     if (existingChunks) {
         console.log('Applying bedrock to', existingChunks.size, 'existing chunks...');
         existingChunks.forEach((chunk) => {
-            applyBedrockLayer(chunk, settings);
+            applyBedrockLayer(chunk, settings, worldState);
         });
     }
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { NODE_SIZE_X, NODE_SIZE_Y, NODE_SIZE_Z, CHUNK_STEP_X, CHUNK_STEP_Y } from '../../m_chunkgen/m_chunkgen.js';
 
 let mesh = null;
 let eventUnsubscribers = [];
@@ -6,11 +7,10 @@ let eventUnsubscribers = [];
 export function init(worldState, eventBus, settings) {
     console.log('Voxel renderer initialized');
     const scene = worldState.get('renderer.scene');
-    const getBlock = worldState.get('world.getBlock');
+    const getQuadNodes = worldState.get('world.getQuadNodes');
 
-    if (!scene || !getBlock) {
-        console.warn('Scene or getBlock not ready. Waiting for renderer...');
-        // Подписываемся на событие готовности мира
+    if (!scene || !getQuadNodes) {
+        console.warn('Scene or getQuadNodes not ready. Waiting for renderer...');
         const unsub = eventBus.subscribe('WORLD_READY', () => {
             initVoxelRenderer(worldState, eventBus, settings);
             unsub();
@@ -24,10 +24,10 @@ export function init(worldState, eventBus, settings) {
 
 function initVoxelRenderer(worldState, eventBus, settings) {
     const scene = worldState.get('renderer.scene');
-    const getBlock = worldState.get('world.getBlock');
+    const getQuadNodes = worldState.get('world.getQuadNodes');
 
-    if (!scene || !getBlock) {
-        console.error('Still no scene or getBlock!');
+    if (!scene || !getQuadNodes) {
+        console.error('Still no scene or getQuadNodes!');
         return;
     }
 
@@ -36,33 +36,42 @@ function initVoxelRenderer(worldState, eventBus, settings) {
     const indices = [];
     let vertexCount = 0;
 
+    // Диапазон сканирования: чанки от -2 до 2, узлы от -2 до 2 (5x5 узлов)
     const range = 2;
-    const chunkSize = 10;
-    const maxZ = 10;
-
-    const minX = -range * chunkSize;
-    const maxX = range * chunkSize;
-    const minY = -range * chunkSize;
-    const maxY = range * chunkSize;
+    const minX = -range;
+    const maxX = range;
+    const minY = -range;
+    const maxY = range;
+    const maxZ = 10; // CHUNK_SIZE_Z
 
     for (let x = minX; x < maxX; x++) {
         for (let y = minY; y < maxY; y++) {
             let topZ00 = -1, topZ10 = -1, topZ01 = -1, topZ11 = -1;
 
+            // Ищем максимальный z для каждого из 4 углов
             for (let z = 0; z < maxZ; z++) {
-                if (getBlock(x, y, z) !== 0) topZ00 = z;
-                if (getBlock(x + 1, y, z) !== 0) topZ10 = z;
-                if (getBlock(x, y + 1, z) !== 0) topZ01 = z;
-                if (getBlock(x + 1, y + 1, z) !== 0) topZ11 = z;
+                const quad = getQuadNodes(x, y, z);
+                if (quad.n00 !== 0) topZ00 = z;
+                if (quad.n10 !== 0) topZ10 = z;
+                if (quad.n01 !== 0) topZ01 = z;
+                if (quad.n11 !== 0) topZ11 = z;
             }
 
+            // Если все 4 угла имеют блоки, создаём полигон
             if (topZ00 >= 0 && topZ10 >= 0 && topZ01 >= 0 && topZ11 >= 0) {
                 const z = Math.min(topZ00, topZ10, topZ01, topZ11);
 
-                vertices.push(x, y, z);
-                vertices.push(x + 1, y, z);
-                vertices.push(x + 1, y + 1, z);
-                vertices.push(x, y + 1, z);
+                // Умножаем на физические размеры
+                const worldX0 = x * NODE_SIZE_X;
+                const worldX1 = (x + 1) * NODE_SIZE_X;
+                const worldY0 = y * NODE_SIZE_Y;
+                const worldY1 = (y + 1) * NODE_SIZE_Y;
+                const worldZ = z * NODE_SIZE_Z;
+
+                vertices.push(worldX0, worldY0, worldZ);
+                vertices.push(worldX1, worldY0, worldZ);
+                vertices.push(worldX1, worldY1, worldZ);
+                vertices.push(worldX0, worldY1, worldZ);
 
                 indices.push(vertexCount, vertexCount + 1, vertexCount + 2);
                 indices.push(vertexCount, vertexCount + 2, vertexCount + 3);
@@ -85,6 +94,7 @@ function initVoxelRenderer(worldState, eventBus, settings) {
     scene.add(mesh);
 
     console.log('Rendered', vertexCount / 4, 'quads (top surface)');
+    console.log(`Physical size: ${(maxX - minX) * NODE_SIZE_X}m x ${(maxY - minY) * NODE_SIZE_Y}m x ${maxZ * NODE_SIZE_Z}m`);
 }
 
 export function update(deltaTime) {}

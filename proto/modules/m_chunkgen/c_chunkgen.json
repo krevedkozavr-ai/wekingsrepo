@@ -5,6 +5,11 @@
   "active_by_default": true,
   "children_folders": ["m_feature_bedrock"],
   "settings": {
-    "chunk_size": 10
+    "chunk_size_x": 2,
+    "chunk_size_y": 2,
+    "chunk_size_z": 10,
+    "node_size_x": 1.0,
+    "node_size_y": 1.0,
+    "node_size_z": 0.2
   }
 }
