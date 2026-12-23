@@ -11,6 +11,13 @@
 - **Загрузка**: Рекурсивно обходит `children_folders`, загружая конфиги. Сохраняет `default_settings` (глубокая копия) для функции сброса.
 - **Активация**: Динамический `import()` entry-файла модуля. Вызывает `init(worldState, eventBus, settings)`.
 - **Обновление**: Циклически вызывает `update(deltaTime)` для всех активных модулей.
+- **Каскад активации**: Выключение родителя автоматически деактивирует детей (чекбоксы детей становятся `disabled`). Реализовано в `main.js` через `syncModuleActivation`.
+
+## Источник истины для состояния модулей
+- `module.active` — флаг активности модуля (устанавливается при загрузке из `active_by_default`, обновляется чекбоксом).
+- `module.settings` — текущие настройки (мутируются через `Object.assign` при Apply).
+- `module.default_settings` — дефолтные настройки (глубокая копия при загрузке, используется для Reset).
+- **Исключение**: `m_moon` работает вне буфера Apply (мгновенное применение через `worldState.get('m_moon.settings')`).
 
 ## Changelog
 - **v0.0.2 (2026-12-23)**: 
@@ -18,10 +25,28 @@
   - ✅ Добавлена логика кнопки **Apply**: массовое применение настроек, вызов `onSettingsChanged` у модулей.
   - ✅ Добавлены функции сброса: `❌ Reset Module` (внутри GUI модуля) и `❌ Reset All` (глобально).
   - ✅ Новые подмодули из `children_folders` теперь корректно отображаются в неактивном состоянии при инициализации.
+  - ✅ `module.active` как источник истины для чекбоксов (ранее читался `active_by_default`, что ломало состояние после Apply).
+  - ✅ Каскад деактивации: выключение родителя дизейблит детей и деактивирует их.
+  - ✅ `Object.assign` вместо замены ссылки `settings` (чинит модули без `onSettingsChanged`, читающие settings по ссылке).
+  - ✅ Поддержка `recreate_on_apply` в конфиге модуля для пересоздания мешей при Apply.
+  - ✅ UI: сворачиваемая панель модулей по клику на заголовок "Модули".
+  - ✅ Кнопки `❌ Apply 💾` в ряд (CSS `flex-direction: row`).
+  - ✅ Флаг `reuseBuffer` в `openModuleSettings` для модулей с мгновенным применением (m_moon).
+  - ✅ Экспорт `window.openModuleSettings` и `window.currentModuleForGUI` для перерисовки GUI из модулей.
+  - ✅ События `MOON_ADDED`/`MOON_REMOVED` для синхронизации подмодулей m_moon.
 
 ## Интеграция для разработчиков модулей
-Если ваш модуль использует кастомный `buildGUI`, передайте ему callback для обновления буфера:
-```javascript
+	- Если ваш модуль использует кастомный `buildGUI`, передайте ему callback для обновления буфера:
+`javascript`
 export function buildGUI(gui, settingsCopy, onSettingChange) {
     gui.add(settingsCopy, 'myValue').onChange(onSettingChange);
 }
+	- Для реакции на применение настроек реализуйте метод:
+	export function onSettingsChanged(newSettings) {
+    // Пересоздание мешей, обновление ссылок и т.д.
+}
+	- Если модуль не имеет onSettingsChanged/buildGUI/recreate_on_apply, изменения применятся только при следующей активации (деактивация → активация).
+## Известные ограничения
+	- Модули без onSettingsChanged и без recreate_on_apply не реагируют на Apply мгновенно (например, m_player — требует пересоздания мешей).
+	- Порядок зависимостей: m_moon/m_daynight требуют renderer.scene из worldState. Если включить их раньше m_renderer — меши не создадутся. Это ограничение графа зависимостей, не Apply.
+	- m_moon работает вне буфера Apply (мгновенное применение через worldState). Это осознанное решение для наглядного превью.

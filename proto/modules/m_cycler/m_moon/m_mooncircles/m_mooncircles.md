@@ -1,9 +1,14 @@
 # m_mooncircles (Кольца лун)
 
+**Статус**: ✅ Активен (v0.0.2)  
+**Родитель**: [[m_moon]]  
+**Конфигурация**: [[c_mooncircles]] (внутри [[c_moon]])  
+**Зависимости**: [[m_moon]], [[m_daynight]]  
+**Ядро**: [[EventBus]], [[WorldState]]
+
 Подмодуль `m_moon`, отвечающий за визуализацию колец вокруг лун (сплюснутые торы).
 
 ## Конфигурация
-
 Параметры хранятся внутри массива `circles` каждой луны в `c_moon.json`:
 - `id`: уникальный идентификатор (например, "circle_1")
 - `color`: цвет кольца (hex, "#ffffff" по умолчанию — не меняет оттенок родителя)
@@ -17,10 +22,10 @@
 ## Механика
 
 ### Геометрия
-Кольцо — это **сплюснутый тор** (`TorusGeometry`):
-- `TorusGeometry(orbit_distance, width, radialSegments=64, tubularSegments=16)`
-- Сплющивание по локальной Z: `scale.z = thickness / (2 * width)`
-- При `thickness = 0` — бесконечно тонкий диск, при `thickness = 2*width` — полноценный тор.
+Кольцо — это сплюснутый тор (`TorusGeometry`):
+TorusGeometry(orbit_distance, width, radialSegments=64, tubularSegments=16)
+Сплющивание по локальной Z: `scale.z = thickness / (2 * width)`  
+При `thickness = 0` — бесконечно тонкий диск, при `thickness = 2*width` — полноценный тор.
 
 ### Позиция и ориентация
 - Позиция: совпадает с позицией родительской луны (`moon.positions.{parentId}` из WorldState).
@@ -52,11 +57,20 @@ ringColor = parentFinalColor * ringColorPicker * intensity
       - `✕ Remove`: кнопка удаления кольца
 
 ## WorldState
-- **Читает**: `m_moon.settings` (настройки лун), `moon.positions.{moonId}` (позиции лун), `moon.orientations.{moonId}` (ориентации лун), `daynight.sunMesh` (цвет солнца).
-- **Не записывает** данные (модуль "молча существует").
+### Читает:
+- `m_moon.settings` (настройки лун)
+- `moon.positions.{moonId}` (позиции лун)
+- `moon.orientations.{moonId}` (ориентации лун)
+- `daynight.sunMesh` (цвет солнца)
+
+### Не записывает данные (модуль "молча существует").
 
 ## События
-Пока не публикует события.
+### Публикует:
+- Пока не публикует события.
+
+### Подписывается:
+- `MOON_REMOVED`: при удалении луны через GUI m_moon, подмодуль очищает свои меши circles с `parentId === moonId`.
 
 ## Зависимости
 - `m_moon` — читает настройки, позиции и ориентации родителей.
@@ -73,12 +87,14 @@ ringColor = parentFinalColor * ringColorPicker * intensity
 - `proto/modules/m_cycler/m_moon/m_mooncircles/c_mooncircles.json`
 
 ## Changelog
-
-### v0.0.1 (2026-12-23) — **Первая версия**
-- Создан подмодуль `m_mooncircles` для визуализации колец вокруг лун.
-- Реализована геометрия сплюснутого тора (`TorusGeometry` с масштабированием по Z).
-- Кольцо наследует позицию и ориентацию родителя, с дополнительным наклоном `tilt`.
-- Цвет кольца = `parentFinalColor * ringColor * intensity`.
-- Добавлен GUI с кнопками + Add Circle / ✕ Remove и индивидуальными настройками.
-- Собственная видимость кольца (независима от родителя).
-- Нет DirectionalLight, нет событий — только визуал.
+- **v0.0.2 (2026-12-23)**:
+  - Добавлена подписка на событие `MOON_REMOVED` для автоматической очистки мешей circles при удалении родительской луны.
+- **v0.0.1 (2026-12-23)** — Первая версия:
+  - Создан подмодуль `m_mooncircles` для визуализации колец вокруг лун.
+  - Реализована геометрия сплюснутого тора (`TorusGeometry` с масштабированием по Z).
+  - Кольцо наследует позицию и ориентацию родителя, с дополнительным наклоном `tilt`.
+  - Цвет кольца = `parentFinalColor * ringColor * intensity`.
+  - Добавлен GUI с кнопками + Add Circle / ✕ Remove и индивидуальными настройками.
+  - Собственная видимость кольца (независима от родителя).
+  - Нет DirectionalLight, нет событий — только визуал.
+  

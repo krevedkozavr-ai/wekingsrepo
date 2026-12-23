@@ -3,6 +3,7 @@ import * as THREE from 'three';
 let submoonsData = new Map();
 let worldStateRef = null;
 let settingsRef = null;
+let eventUnsubscribers = []; // ✅ Для отписки
 
 const observerPos = new THREE.Vector3(0, 0, 0);
 
@@ -27,6 +28,22 @@ export function init(worldState, eventBus, settings) {
             });
         }
     });
+
+    // ✅ Подписка на MOON_REMOVED
+    const unsub = eventBus.subscribe('MOON_REMOVED', (data) => {
+        const { moonId } = data;
+        const submoonsToRemove = [];
+        submoonsData.forEach((subData, submoonId) => {
+            if (subData.parentId === moonId) {
+                submoonsToRemove.push(submoonId);
+            }
+        });
+        submoonsToRemove.forEach(submoonId => {
+            removeSubmoonVisuals(submoonId);
+        });
+        console.log(`moon ${moonId} destroyed submoons: ${submoonsToRemove.length}`);
+    });
+    eventUnsubscribers.push(unsub);
 
     console.log(`Submoons initialized`);
 }
@@ -289,6 +306,8 @@ export function destroy() {
         }
     });
     submoonsData.clear();
+    eventUnsubscribers.forEach(u => u()); // ✅ Отписка
+    eventUnsubscribers = [];
     worldStateRef = null;
     settingsRef = null;
 }

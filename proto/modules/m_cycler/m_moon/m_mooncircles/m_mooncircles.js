@@ -3,6 +3,7 @@ import * as THREE from 'three';
 let circlesData = new Map();
 let worldStateRef = null;
 let settingsRef = null;
+let eventUnsubscribers = []; // ✅
 
 export function init(worldState, eventBus, settings) {
     console.log('Moon circles module initialized');
@@ -25,6 +26,22 @@ export function init(worldState, eventBus, settings) {
             });
         }
     });
+
+    // ✅ Подписка на MOON_REMOVED
+    const unsub = eventBus.subscribe('MOON_REMOVED', (data) => {
+        const { moonId } = data;
+        const circlesToRemove = [];
+        circlesData.forEach((circleData, circleId) => {
+            if (circleData.parentId === moonId) {
+                circlesToRemove.push(circleId);
+            }
+        });
+        circlesToRemove.forEach(circleId => {
+            removeCircleVisuals(circleId);
+        });
+        console.log(`moon ${moonId} destroyed circles: ${circlesToRemove.length}`);
+    });
+    eventUnsubscribers.push(unsub);
 
     console.log(`Moon circles initialized`);
 }
@@ -243,6 +260,8 @@ export function destroy() {
         }
     });
     circlesData.clear();
+    eventUnsubscribers.forEach(u => u()); // ✅ Отписка
+    eventUnsubscribers = [];
     worldStateRef = null;
     settingsRef = null;
 }

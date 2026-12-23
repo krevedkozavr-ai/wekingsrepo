@@ -3,7 +3,7 @@ import * as THREE from 'three';
 let moonsData = new Map();
 let worldStateRef = null;
 let eventBusRef = null;
-let settingsRef = null;
+let settingsRef = null; // Ссылка на worldState.get('m_moon.settings')
 
 const observerPos = new THREE.Vector3(0, 0, 0);
 
@@ -11,9 +11,10 @@ export function init(worldState, eventBus, settings) {
     console.log('Moon module initialized (LookAtSun with slerp)');
     worldStateRef = worldState;
     eventBusRef = eventBus;
-    settingsRef = settings;
-
+    
+    // ✅ Синхронизация: settings (из module.settings) → worldState
     worldState.set('m_moon.settings', settings);
+    settingsRef = worldState.get('m_moon.settings');
 
     const scene = worldState.get('renderer.scene');
     if (!scene) {
@@ -21,7 +22,7 @@ export function init(worldState, eventBus, settings) {
         return;
     }
 
-    const moonsConfig = settings.moons || [];
+    const moonsConfig = settingsRef.moons || [];
     moonsConfig.forEach(config => {
         createMoonVisuals(config, scene);
     });
@@ -92,7 +93,8 @@ function removeMoonVisuals(moonId) {
 }
 
 export function buildGUI(gui, settings) {
-    settingsRef = settings;
+    // ✅ Читаем из worldState, а не из параметра settings
+    settingsRef = worldStateRef.get('m_moon.settings');
 
     const addMoonButton = {
         addMoon: () => {
@@ -117,6 +119,10 @@ export function buildGUI(gui, settings) {
             };
             settingsRef.moons.push(newMoon);
             createMoonVisuals(newMoon, worldStateRef.get('renderer.scene'));
+            
+            // ✅ Публикуем событие для подмодулей
+            eventBusRef.publish('MOON_ADDED', { moonId: newId, moonConfig: newMoon });
+            
             rebuildCurrentGUI();
         }
     };
@@ -149,6 +155,10 @@ export function buildGUI(gui, settings) {
             removeMoon: () => {
                 removeMoonVisuals(moonConfig.id);
                 settingsRef.moons.splice(index, 1);
+                
+                // ✅ Публикуем событие для подмодулей
+                eventBusRef.publish('MOON_REMOVED', { moonId: moonConfig.id });
+                
                 rebuildCurrentGUI();
             }
         };
@@ -158,7 +168,8 @@ export function buildGUI(gui, settings) {
 
 function rebuildCurrentGUI() {
     if (window.openModuleSettings && window.currentModuleForGUI) {
-        window.openModuleSettings(window.currentModuleForGUI);
+        // ✅ Передаём флаг reuseBuffer для m_moon
+        window.openModuleSettings(window.currentModuleForGUI, { reuseBuffer: true });
     }
 }
 
@@ -252,7 +263,6 @@ export function update(deltaTime) {
         }
         data.prevTotalDays = totalDays;
 
-        // Записываем позицию и ориентацию в WorldState для submoons и circles
         worldStateRef.set(`moon.positions.${moonId}`, { x: P.x, y: P.y, z: P.z });
         worldStateRef.set(`moon.orientations.${moonId}`, {
             x: pivot.quaternion.x,
