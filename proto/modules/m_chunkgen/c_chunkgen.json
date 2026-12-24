@@ -3,7 +3,7 @@
   "name": "Генератор чанков (Библиотека)",
   "entry": "m_chunkgen.js",
   "active_by_default": true,
-  "children_folders": ["m_feature_bedrock"],
+  "children_folders": ["m_feature_bedrock", "m_feature_hills"],
   "settings": {
     "chunk_size_x": 2,
     "chunk_size_y": 2,

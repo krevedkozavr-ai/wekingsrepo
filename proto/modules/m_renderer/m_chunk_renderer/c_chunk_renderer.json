@@ -1,0 +1,13 @@
+{
+  "id": "m_chunk_renderer",
+  "name": "Рендер Чанков",
+  "entry": "m_chunk_renderer.js",
+  "active_by_default": false,
+  "children_folders": [],
+  "enabled": true,
+  "max_z": 10,
+  "palette": {
+    "1": "#555555",
+    "10": "#4a7c3f"
+  }
+}
