@@ -4,10 +4,12 @@
   "entry": "m_feature_hills.js",
   "active_by_default": true,
   "children_folders": [],
-  "block_id": 10,
-  "base_height": 1,
-  "max_height": 9,
-  "x_scale": 15.0,
-  "y_scale": 15.0,
-  "z_amplitude": 8.0
+  "settings": {
+    "block_id": 10,
+    "base_height": 1,
+    "max_height": 9,
+    "x_scale": 15.0,
+    "y_scale": 15.0,
+    "z_amplitude": 8.0
+  }
 }

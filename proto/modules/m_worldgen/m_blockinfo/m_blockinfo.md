@@ -20,4 +20,5 @@
 4. Приоритет: если `blockinfo.palette` есть в worldState, `m_chunk_renderer` игнорирует свой `settings.palette`.
 
 ## Changelog
+- **v0.0.2.3** (2026-12-25): Fix — палитра применяется по клику Apply (правки идут через `onSettingChange`→`pendingChanges`→`onSettingsChanged`), убрана перестройка меша на каждое движение ползунка. См. [[m_chunk_renderer]] (подписка `PALETTE_CHANGED`).
 - **v0.0.2.2** (2026-12-25): Initial commit. Библиотека блоков с GUI и EventBus-интеграцией.

@@ -1,25 +1,15 @@
 let worldStateRef = null;
-let settingsRef = null;
+let settingsRef = null;   // ЖИВОЙ config.settings (для rebuildCurrentGUI)
 let eventBusRef = null;
 let eventUnsubscribers = [];
 
 function rebuildPalette() {
-    if (!worldStateRef || !settingsRef) {
-        console.warn('blockinfo: worldState or settings not ready');
-        return;
-    }
-    if (!settingsRef.blocks) {
-        console.warn('blockinfo: settings.blocks is undefined, initializing empty array');
-        settingsRef.blocks = [];
-    }
-    
+    if (!worldStateRef || !settingsRef) { console.warn('blockinfo: not ready'); return; }
+    if (!settingsRef.blocks) settingsRef.blocks = [];
     const palette = new Map();
-    settingsRef.blocks.forEach(block => {
-        palette.set(block.id, { name: block.name, color: block.color });
-    });
-    
+    settingsRef.blocks.forEach(b => palette.set(b.id, { name: b.name, color: b.color }));
     worldStateRef.set('blockinfo.palette', palette);
-    eventBusRef.publish('PALETTE_CHANGED');
+    if (eventBusRef) eventBusRef.publish('PALETTE_CHANGED');
     console.log('Block palette rebuilt:', palette.size, 'blocks');
 }
 
@@ -33,67 +23,53 @@ export function init(worldState, eventBus, settings) {
     console.log('Block info module initialized');
     worldStateRef = worldState;
     eventBusRef = eventBus;
-    
-    // По паттерну m_mooncircles: берём настройки из worldState, а не из параметра
-    settingsRef = worldState.get('m_blockinfo.settings');
-    if (!settingsRef) {
-        console.warn('m_blockinfo.settings not in worldState, using init param');
-        settingsRef = settings || { blocks: [] };
-    }
-    
+    settingsRef = settings || { blocks: [] };          // живой moduleConfig.settings
+    worldState.set('blockinfo.settings', settingsRef); // ссылка на живой для rebuildCurrentGUI
     rebuildPalette();
 }
 
-export function buildGUI(gui, settings) {
-    // settingsRef уже установлен в init, но на всякий случай обновляем
-    if (!settingsRef) {
-        settingsRef = worldStateRef?.get('m_blockinfo.settings') || settings || { blocks: [] };
-    }
-    
-    if (!settingsRef.blocks) {
-        settingsRef.blocks = [];
-    }
-    
+// 3-й аргумент onSettingChange — мост в pendingChanges (main.js)
+export function buildGUI(gui, settings, onSettingChange) {
+    const live = settingsRef;                 // живой config.settings
+    if (!settings.blocks) settings.blocks = [];
+    if (!live.blocks) live.blocks = [];
+
     const blocksFolder = gui.addFolder('Blocks');
-    
+
     const addBlockButton = {
         addBlock: () => {
-            const newId = settingsRef.blocks.length > 0 
-                ? Math.max(...settingsRef.blocks.map(b => b.id)) + 1 
-                : 1;
-            const newBlock = {
-                id: newId,
-                name: `block_${newId}`,
-                color: '#888888'
-            };
-            settingsRef.blocks.push(newBlock);
-            rebuildPalette();
+            const newId = live.blocks.length ? Math.max(...live.blocks.map(b => b.id)) + 1 : 1;
+            const newBlock = { id: newId, name: `block_${newId}`, color: '#888888' };
+            live.blocks.push(newBlock);
+            settings.blocks.push({ ...newBlock });   // копия → pendingChanges
+            onSettingChange();
             rebuildCurrentGUI();
         }
     };
     blocksFolder.add(addBlockButton, 'addBlock').name('+ Add Block');
-    
-    settingsRef.blocks.forEach((block, index) => {
+
+    settings.blocks.forEach((block, index) => {
+        const liveBlock = live.blocks[index];
         const blockFolder = blocksFolder.addFolder(`ID ${block.id}: ${block.name}`);
-        
-        blockFolder.add(block, 'id').name('ID').onChange(() => {
-            rebuildPalette();
-            rebuildCurrentGUI();
+
+        blockFolder.add(block, 'id').name('ID').onChange(v => {
+            if (liveBlock) liveBlock.id = v;
+            onSettingChange();
         });
-        
-        blockFolder.add(block, 'name').name('Name').onChange(() => {
-            rebuildPalette();
-            rebuildCurrentGUI();
+        blockFolder.add(block, 'name').name('Name').onChange(v => {
+            if (liveBlock) liveBlock.name = v;
+            onSettingChange();
         });
-        
-        blockFolder.addColor(block, 'color').name('Color').onChange(() => {
-            rebuildPalette();
+        blockFolder.addColor(block, 'color').name('Color').onChange(v => {
+            if (liveBlock) liveBlock.color = v;
+            onSettingChange();          // НЕТ rebuildPalette — только пометили pendingChanges
         });
-        
+
         const removeBlockButton = {
             removeBlock: () => {
-                settingsRef.blocks.splice(index, 1);
-                rebuildPalette();
+                live.blocks.splice(index, 1);
+                settings.blocks.splice(index, 1);
+                onSettingChange();
                 rebuildCurrentGUI();
             }
         };
@@ -103,9 +79,10 @@ export function buildGUI(gui, settings) {
 
 export function update(deltaTime) {}
 
+// Вызывается main.js при клике Apply (если pendingChanges содержит модуль)
 export function onSettingsChanged(newSettings) {
-    settingsRef = newSettings || worldStateRef?.get('m_blockinfo.settings');
-    rebuildPalette();
+    settingsRef = newSettings || worldStateRef?.get('blockinfo.settings');
+    rebuildPalette();   // ← тяжёлое перестроение меша — ТОЛЬКО здесь
 }
 
 export function destroy() {
