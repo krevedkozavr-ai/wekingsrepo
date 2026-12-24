@@ -6,8 +6,6 @@
   "children_folders": [],
   "settings": {
     "block_id": 10,
-    "base_height": 1,
-    "max_height": 9,
     "x_scale": 15.0,
     "y_scale": 15.0,
     "z_amplitude": 8.0

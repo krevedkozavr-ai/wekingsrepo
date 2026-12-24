@@ -50,6 +50,12 @@ function buildTerrain(worldState, settings) {
             hex = palette[blockId] || '#ffffff';
         }
         
+        // Fallback на случай undefined/null
+        if (!hex || typeof hex !== 'string') {
+            console.warn(`No color for block ${blockId}, using default #888888`);
+            hex = '#888888';
+        }
+        
         const color = new THREE.Color(hex);
         colorCache.set(blockId, color);
         return color;

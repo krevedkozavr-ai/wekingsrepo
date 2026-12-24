@@ -6,8 +6,8 @@
   "children_folders": [],
   "settings": {
     "z_min": 1,
-    "z_max": 9,
+    "z_max": 29,
     "percent": 30,
-    "material_id": 30
+    "material_id": 15
   }
 }
