@@ -60,6 +60,7 @@ depends_on: [m_chunkgen]
 ## Changelog
 
 ### v0.0.3 (2026-12-24)
+- **v0.0.3** (2026-12-25): Added `world_depth_chunks` config parameter (default: 3). World generation now iterates over all cz layers (0 to depthChunks-1). `isChunkInWorld` checks 3D bounds (X, Y by radius, Z by depth).
 - **BREAKING**: Параметр `test_chunks_range` заменён на `world_radius` (радиус мира в узлах)
 - **NEW**: Генерация чанков по кругу — только чанки с узлами внутри `x² + y² ≤ R²`
 - **NEW**: Добавлен API `worldState.get('world.radius')` — радиус мира для рендерера и фич

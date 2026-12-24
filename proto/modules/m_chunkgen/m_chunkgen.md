@@ -67,6 +67,7 @@ depends_on: []
 ## Changelog
 
 ### v0.0.3 (2026-12-24)
+- **v0.0.3** (2026-12-25): Added Z-layers support. `cz` coordinate added to `createChunk`, `chunkKey`, `getChunkNodes`, `globalToChunkCoords`. World now generates 3D grid of chunks (cx, cy, cz). Backward compatible: generators still work on cz=0 only.
 - **OPTIMIZED**: Убран `console.log` из циклов генерации (ускорение в 10-50 раз при больших радиусах)
 
 ### v0.0.2 (2026-12-24)

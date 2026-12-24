@@ -3,7 +3,7 @@ import { NODE_SIZE_X, NODE_SIZE_Y, NODE_SIZE_Z } from '../../m_chunkgen/m_chunkg
 
 let mesh = null;
 let eventUnsubscribers = [];
-let worldStateRef = null; // ← Фикс: сохраняем worldState для destroy/onSettingsChanged
+let worldStateRef = null;
 
 function getTopZ(x, y, maxZ, getNode) {
     for (let z = maxZ - 1; z >= 0; z--) {
@@ -22,9 +22,9 @@ function buildTerrain(worldState, settings) {
     const getNode = worldState.get('world.getNode');
     const chunks = worldState.get('world.chunks');
     const radius = worldState.get('world.radius');
-    const maxZ = settings.max_z || 10;
+    const depthChunks = worldState.get('world.depthChunks') || 1;
+    const maxZ = settings.max_z || (depthChunks * 10);
     
-    // ← Патч: приоритет палитры из blockinfo, fallback на settings.palette
     const blockinfoPalette = worldState.get('blockinfo.palette');
     const palette = blockinfoPalette || settings.palette || {};
 
@@ -43,7 +43,6 @@ function buildTerrain(worldState, settings) {
     function getColor(blockId) {
         if (colorCache.has(blockId)) return colorCache.get(blockId);
         
-        // ← Патч: поддержка Map из blockinfo
         let hex;
         if (blockinfoPalette && blockinfoPalette.has(blockId)) {
             hex = blockinfoPalette.get(blockId).color;
@@ -59,6 +58,7 @@ function buildTerrain(worldState, settings) {
     chunks.forEach((chunk) => {
         const cx = chunk.cx;
         const cy = chunk.cy;
+        const cz = chunk.cz || 0;
 
         const centerX = cx + 0.5;
         const centerY = cy + 0.5;
@@ -102,31 +102,30 @@ function buildTerrain(worldState, settings) {
             [center, midpoints[3], cornerData[0]]
         ];
 
-        // Группируем треугольники по углам: каждые 2 треугольника = один угол
-		const cornerTriangles = [
-			[triangles[7], triangles[0]], // угол 0 (нижний-левый)
-			[triangles[1], triangles[2]], // угол 1 (нижний-правый)
-			[triangles[3], triangles[4]], // угол 2 (верхний-правый)
-			[triangles[5], triangles[6]]  // угол 3 (верхний-левый)
-		];
+        const cornerTriangles = [
+            [triangles[7], triangles[0]],
+            [triangles[1], triangles[2]],
+            [triangles[3], triangles[4]],
+            [triangles[5], triangles[6]]
+        ];
 
-		cornerTriangles.forEach((pair, cornerIndex) => {
-			const corner = cornerData[cornerIndex];
-			const color = getColor(corner.blockId);
-			
-			pair.forEach(tri => {
-				tri.forEach(vertex => {
-					vertices.push(
-						vertex.x * NODE_SIZE_X,
-						vertex.y * NODE_SIZE_Y,
-						vertex.z * NODE_SIZE_Z
-					);
-					colors.push(color.r, color.g, color.b);
-				});
-				indices.push(vertexCount, vertexCount + 1, vertexCount + 2);
-				vertexCount += 3;
-			});
-		});
+        cornerTriangles.forEach((pair, cornerIndex) => {
+            const corner = cornerData[cornerIndex];
+            const color = getColor(corner.blockId);
+            
+            pair.forEach(tri => {
+                tri.forEach(vertex => {
+                    vertices.push(
+                        vertex.x * NODE_SIZE_X,
+                        vertex.y * NODE_SIZE_Y,
+                        vertex.z * NODE_SIZE_Z
+                    );
+                    colors.push(color.r, color.g, color.b);
+                });
+                indices.push(vertexCount, vertexCount + 1, vertexCount + 2);
+                vertexCount += 3;
+            });
+        });
     });
 
     if (vertices.length === 0) {
@@ -182,7 +181,6 @@ export function init(worldState, eventBus, settings) {
     });
     eventUnsubscribers.push(unsubTerrainModified);
 
-    // ← Патч: подписка на PALETTE_CHANGED
     const unsubPaletteChanged = eventBus.subscribe('PALETTE_CHANGED', () => {
         console.log('Palette changed, rebuilding...');
         rebuildMesh(worldState, settings);
@@ -196,8 +194,6 @@ export function init(worldState, eventBus, settings) {
 
 export function update(deltaTime) {}
 
-// ← Фикс: destroy больше не обращается к несуществующему worldState,
-//   и корректно чистит меш + подписки (устраняет утечку при выключении)
 export function destroy() {
     console.log('🏔️ Chunk renderer destroyed');
     if (mesh) {
@@ -212,7 +208,6 @@ export function destroy() {
     worldStateRef = null;
 }
 
-// ← Доделка заглушки: Apply настроек перестраивает меш без переключения чекбокса
 export function onSettingsChanged(newSettings) {
     console.log('Chunk renderer settings changed, rebuilding...');
     if (worldStateRef) rebuildMesh(worldStateRef, newSettings);

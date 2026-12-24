@@ -39,3 +39,4 @@
 ## Changelog
 - **v0.0.2** (2026-12-24): Initial commit. Fan-треугольники для бесшовного террейна, vertex colors по `block_id`.
 - **v0.0.2.1** (2026-12-25): Fix `destroy()` — `ReferenceError: worldState is not defined` (обращение к параметру `init` вне scope). Устранена утечка меша и подписок при выключении модуля (старый меш оставался в сцене → двойной рендер при повторном включении). Доделана заглушка `onSettingsChanged` (Apply палитры/`max_z` перестраивает меш без переключения чекбокса). См. [[m_feature_hills]] (публикация `TERRAIN_MODIFIED`).
+- **v0.0.3** (2026-12-25): Renderer now scans all cz layers for topZ. `max_z` defaults to `depthChunks * 10` if not specified in settings. Works with any world depth without code changes.
