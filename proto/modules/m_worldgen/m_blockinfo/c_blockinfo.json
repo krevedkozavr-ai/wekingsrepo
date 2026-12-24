@@ -6,8 +6,9 @@
   "children_folders": [],
   "settings": {
     "blocks": [
-      {"id": 1, "name": "bedrock", "color": "#555555"},
-      {"id": 10, "name": "grass", "color": "#4a7c3f"}
-    ]
+      {"id": 1, "name": "bedrock", "color": "#000000"},
+      {"id": 10, "name": "stone", "color": "#7d7d7d"},
+      {"id": 20, "name": "dirt", "color": "#ad7601"},
+      {"id": 30, "name": "grass", "color": "#4a7c3f"}]
   }
 }
