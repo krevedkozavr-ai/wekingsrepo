@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { NODE_SIZE_X, NODE_SIZE_Y, NODE_SIZE_Z, CHUNK_STEP_X, CHUNK_STEP_Y } from '../../m_chunkgen/m_chunkgen.js';
+import { NODE_SIZE_X, NODE_SIZE_Y, NODE_SIZE_Z } from '../../m_chunkgen/m_chunkgen.js';
 
 let mesh = null;
 let eventUnsubscribers = [];
@@ -25,9 +25,10 @@ export function init(worldState, eventBus, settings) {
 function initVoxelRenderer(worldState, eventBus, settings) {
     const scene = worldState.get('renderer.scene');
     const getQuadNodes = worldState.get('world.getQuadNodes');
+    const worldRadius = worldState.get('world.radius');
 
-    if (!scene || !getQuadNodes) {
-        console.error('Still no scene or getQuadNodes!');
+    if (!scene || !getQuadNodes || worldRadius === undefined) {
+        console.error('Scene, getQuadNodes, or world.radius not ready!');
         return;
     }
 
@@ -36,19 +37,23 @@ function initVoxelRenderer(worldState, eventBus, settings) {
     const indices = [];
     let vertexCount = 0;
 
-    // Диапазон сканирования: чанки от -2 до 2, узлы от -2 до 2 (5x5 узлов)
-    const range = 2;
-    const minX = -range;
-    const maxX = range;
-    const minY = -range;
-    const maxY = range;
-    const maxZ = 10; // CHUNK_SIZE_Z
+    // Используем радиус мира вместо захардкоженного range
+    const range = worldRadius;
+    const maxZ = 10;
 
-    for (let x = minX; x < maxX; x++) {
-        for (let y = minY; y < maxY; y++) {
+    console.log(`Scanning range: [-${range}, ${range}] (world.radius = ${range})`);
+
+    for (let x = -range; x < range; x++) {
+        for (let y = -range; y < range; y++) {
+            // Проверяем, что центр полигона внутри круга
+            const centerX = x + 0.5;
+            const centerY = y + 0.5;
+            if (centerX*centerX + centerY*centerY > range*range) {
+                continue; // Пропускаем полигоны вне круга
+            }
+
             let topZ00 = -1, topZ10 = -1, topZ01 = -1, topZ11 = -1;
 
-            // Ищем максимальный z для каждого из 4 углов
             for (let z = 0; z < maxZ; z++) {
                 const quad = getQuadNodes(x, y, z);
                 if (quad.n00 !== 0) topZ00 = z;
@@ -57,11 +62,9 @@ function initVoxelRenderer(worldState, eventBus, settings) {
                 if (quad.n11 !== 0) topZ11 = z;
             }
 
-            // Если все 4 угла имеют блоки, создаём полигон
             if (topZ00 >= 0 && topZ10 >= 0 && topZ01 >= 0 && topZ11 >= 0) {
                 const z = Math.min(topZ00, topZ10, topZ01, topZ11);
 
-                // Умножаем на физические размеры
                 const worldX0 = x * NODE_SIZE_X;
                 const worldX1 = (x + 1) * NODE_SIZE_X;
                 const worldY0 = y * NODE_SIZE_Y;
@@ -94,7 +97,7 @@ function initVoxelRenderer(worldState, eventBus, settings) {
     scene.add(mesh);
 
     console.log('Rendered', vertexCount / 4, 'quads (top surface)');
-    console.log(`Physical size: ${(maxX - minX) * NODE_SIZE_X}m x ${(maxY - minY) * NODE_SIZE_Y}m x ${maxZ * NODE_SIZE_Z}m`);
+    console.log(`Physical size: ${range*2}m x ${range*2}m x ${maxZ * NODE_SIZE_Z}m`);
 }
 
 export function update(deltaTime) {}

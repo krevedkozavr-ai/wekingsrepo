@@ -30,5 +30,27 @@
     </div>
 
     <script type="module" src="main.js"></script>
+	<button onclick="clearCacheAndReload()" style="position: fixed; bottom: 10px; right: 10px; z-index: 9999; padding: 10px 20px; background: #ff4444; color: white; border: none; border-radius: 5px; cursor: pointer;">
+  🗑 Очистить кэш и перезагрузить
+</button>
+
+<script>
+function clearCacheAndReload() {
+  // Очищаем кэш браузера
+  if ('caches' in window) {
+    caches.keys().then(names => {
+      names.forEach(name => caches.delete(name));
+    });
+  }
+  
+  // Добавляем timestamp к URL для обхода кэша
+  const timestamp = Date.now();
+  const url = new URL(window.location.href);
+  url.searchParams.set('v', timestamp);
+  
+  // Перезагружаем
+  window.location.href = url.toString();
+}
+</script>
 </body>
 </html>
