@@ -23,7 +23,10 @@ function buildTerrain(worldState, settings) {
     const chunks = worldState.get('world.chunks');
     const radius = worldState.get('world.radius');
     const maxZ = settings.max_z || 10;
-    const palette = settings.palette || {};
+    
+    // ← Патч: приоритет палитры из blockinfo, fallback на settings.palette
+    const blockinfoPalette = worldState.get('blockinfo.palette');
+    const palette = blockinfoPalette || settings.palette || {};
 
     if (!getNode || !chunks || radius === undefined) {
         console.error('WorldState not ready for terrain build');
@@ -39,7 +42,15 @@ function buildTerrain(worldState, settings) {
     const colorCache = new Map();
     function getColor(blockId) {
         if (colorCache.has(blockId)) return colorCache.get(blockId);
-        const hex = palette[blockId] || '#ffffff';
+        
+        // ← Патч: поддержка Map из blockinfo
+        let hex;
+        if (blockinfoPalette && blockinfoPalette.has(blockId)) {
+            hex = blockinfoPalette.get(blockId).color;
+        } else {
+            hex = palette[blockId] || '#ffffff';
+        }
+        
         const color = new THREE.Color(hex);
         colorCache.set(blockId, color);
         return color;
@@ -91,20 +102,31 @@ function buildTerrain(worldState, settings) {
             [center, midpoints[3], cornerData[0]]
         ];
 
-        triangles.forEach(tri => {
-            const corner = tri[1];
-            const color = getColor(corner.blockId);
-            tri.forEach(vertex => {
-                vertices.push(
-                    vertex.x * NODE_SIZE_X,
-                    vertex.y * NODE_SIZE_Y,
-                    vertex.z * NODE_SIZE_Z
-                );
-                colors.push(color.r, color.g, color.b);
-            });
-            indices.push(vertexCount, vertexCount + 1, vertexCount + 2);
-            vertexCount += 3;
-        });
+        // Группируем треугольники по углам: каждые 2 треугольника = один угол
+		const cornerTriangles = [
+			[triangles[7], triangles[0]], // угол 0 (нижний-левый)
+			[triangles[1], triangles[2]], // угол 1 (нижний-правый)
+			[triangles[3], triangles[4]], // угол 2 (верхний-правый)
+			[triangles[5], triangles[6]]  // угол 3 (верхний-левый)
+		];
+
+		cornerTriangles.forEach((pair, cornerIndex) => {
+			const corner = cornerData[cornerIndex];
+			const color = getColor(corner.blockId);
+			
+			pair.forEach(tri => {
+				tri.forEach(vertex => {
+					vertices.push(
+						vertex.x * NODE_SIZE_X,
+						vertex.y * NODE_SIZE_Y,
+						vertex.z * NODE_SIZE_Z
+					);
+					colors.push(color.r, color.g, color.b);
+				});
+				indices.push(vertexCount, vertexCount + 1, vertexCount + 2);
+				vertexCount += 3;
+			});
+		});
     });
 
     if (vertices.length === 0) {
@@ -147,7 +169,7 @@ function rebuildMesh(worldState, settings) {
 
 export function init(worldState, eventBus, settings) {
     console.log('🏔️ Chunk renderer initialized');
-    worldStateRef = worldState; // ← Фикс
+    worldStateRef = worldState;
 
     const unsubWorldReady = eventBus.subscribe('WORLD_READY', () => {
         rebuildMesh(worldState, settings);
@@ -159,6 +181,13 @@ export function init(worldState, eventBus, settings) {
         rebuildMesh(worldState, settings);
     });
     eventUnsubscribers.push(unsubTerrainModified);
+
+    // ← Патч: подписка на PALETTE_CHANGED
+    const unsubPaletteChanged = eventBus.subscribe('PALETTE_CHANGED', () => {
+        console.log('Palette changed, rebuilding...');
+        rebuildMesh(worldState, settings);
+    });
+    eventUnsubscribers.push(unsubPaletteChanged);
 
     if (worldState.get('world.chunks')) {
         rebuildMesh(worldState, settings);

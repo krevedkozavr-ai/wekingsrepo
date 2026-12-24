@@ -3,7 +3,7 @@
   "name": "Менеджер мира",
   "entry": "m_worldgen.js",
   "active_by_default": true,
-  "children_folders": [],
+  "children_folders": ["m_blockinfo"],
   "settings": {
     "world_radius": 50
   }

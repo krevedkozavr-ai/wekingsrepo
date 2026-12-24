@@ -1,0 +1,13 @@
+{
+  "id": "m_blockinfo",
+  "name": "Block Info Library",
+  "entry": "m_blockinfo.js",
+  "active_by_default": true,
+  "children_folders": [],
+  "settings": {
+    "blocks": [
+      {"id": 1, "name": "bedrock", "color": "#555555"},
+      {"id": 10, "name": "grass", "color": "#4a7c3f"}
+    ]
+  }
+}
