@@ -1,0 +1,15 @@
+{
+  "id": "m_cursor",
+  "name": "Курсор",
+  "entry": "m_cursor.js",
+  "active_by_default": true,
+  "children_folders": [],
+  "settings": {
+    "rayRange": 50,
+    "markerVisible": true,
+    "markerColor": "#ffffff",
+    "markerRadius": 0.2,
+    "markerOpacity": 0.7,
+    "debug": false
+  }
+}

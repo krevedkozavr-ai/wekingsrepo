@@ -3,7 +3,7 @@
   "name": "Управление камерой",
   "entry": "m_camera.js",
   "active_by_default": true,
-  "children_folders": [],
+  "children_folders": ["m_cursor"],
   "settings": {
     "move_speed": 10,
     "rot_speed": 1.5,
