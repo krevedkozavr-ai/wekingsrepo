@@ -8,8 +8,14 @@
     "rayRange": 50,
     "markerVisible": true,
     "markerColor": "#ffffff",
-    "markerRadius": 0.2,
-    "markerOpacity": 0.7,
+    "markerRadius": 0.1,
+    "markerOpacity": 0.6,
+    "snapMarkerVisible": true,
+    "snapMarkerColor": "#ff0000",
+    "snapMarkerRadius": 0.05,
+    "snapMarkerOpacity": 0.3,
+    "linesVisible": true,
+    "lineWidth": 2,
     "debug": false
   }
 }
