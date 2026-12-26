@@ -1,7 +1,7 @@
 // Константы размеров чанка (в узлах)
 export const CHUNK_SIZE_X = 2;
 export const CHUNK_SIZE_Y = 2;
-export const CHUNK_SIZE_Z = 10;
+export const CHUNK_SIZE_Z = 2;
 export const CHUNK_VOLUME = CHUNK_SIZE_X * CHUNK_SIZE_Y * CHUNK_SIZE_Z; // 40
 
 // Константы физических размеров (в метрах на один узел)

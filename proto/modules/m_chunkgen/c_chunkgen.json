@@ -7,7 +7,7 @@
   "settings": {
     "chunk_size_x": 2,
     "chunk_size_y": 2,
-    "chunk_size_z": 10,
+    "chunk_size_z": 2,
     "node_size_x": 1.0,
     "node_size_y": 1.0,
     "node_size_z": 0.2

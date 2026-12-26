@@ -6,6 +6,6 @@
   "children_folders": ["m_blockinfo"],
   "settings": {
     "world_radius": 50,
-    "world_depth_chunks": 3
+    "world_depth_chunks": 5
   }
 }
