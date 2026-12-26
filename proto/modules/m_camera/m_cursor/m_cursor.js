@@ -212,8 +212,9 @@ export function update(deltaTime) {
             }
             snapLines.geometry.setAttribute('position', new THREE.BufferAttribute(snapLinePositions, 3));
             snapLines.geometry.attributes.position.needsUpdate = true;
-            snapLines.visible = settingsRef?.linesVisible ?? true;
-
+			snapLines.geometry.computeBoundingBox(); // ← ДОБАВИТЬ
+			snapLines.geometry.computeBoundingSphere(); // ← ДОБАВИТЬ
+			snapLines.visible = settingsRef?.linesVisible ?? true;
             // === Линии по периметру ===
             const perimLinePositions = new Float32Array(8 * 2 * 3);
             let pi = 0;
@@ -228,10 +229,13 @@ export function update(deltaTime) {
                 perimLinePositions[pi++] = extraPositions[idx2+2];
             }
             perimeterLines.geometry.setAttribute('position', new THREE.BufferAttribute(perimLinePositions, 3));
-            perimeterLines.geometry.attributes.position.needsUpdate = true;
-            perimeterLines.visible = settingsRef?.linesVisible ?? true;
-
-            if (settingsRef?.debug) {
+            // После обновления perimeterLines
+			perimeterLines.geometry.attributes.position.needsUpdate = true;
+			perimeterLines.geometry.computeBoundingBox(); // ← ДОБАВИТЬ
+			perimeterLines.geometry.computeBoundingSphere(); // ← ДОБАВИТЬ
+			perimeterLines.visible = settingsRef?.linesVisible ?? true;
+            
+			if (settingsRef?.debug) {
                 console.log(`🔴 [m_cursor] Snap: (${targetNodeX},${targetNodeY}) z=${snapZ} cz=${czSnap}`);
             }
         }
